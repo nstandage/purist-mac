@@ -2,35 +2,46 @@
 
 | Stage | State |
 |---|---|
-| 0. Checks | **Stopped, waiting for Nathan** (below) |
+| 0. Checks | Done except the side-by-side check |
 | 1-7 | Not started |
 
-## Needs Nathan now (stage 0 STOP)
+## Needs Nathan now
 
-1. Install Xcode 16.4 from developer.apple.com/download/all, open it once, and sign in under Settings > Accounts. On 2026-12-28 there was no Xcode and no signing identity on this Mac.
-2. Quit Obsidian (⌘Q).
-3. Say whether the real Obsidian may be reopened later in stage 0, to confirm calls still reach only the test one.
+1. Permission to reopen the real Obsidian, for the last isolation check (below).
+2. Sign in to Xcode (Settings > Accounts) with the free Personal Team. Xcode 16.4 is installed, but no account or signing identity was found on 2026-12-28. Needed before the first signed build in stage 2.
 
-## Stage 0: known so far
+## Stage 0 results (2026-12-28)
 
-No Obsidian has been launched and no call has reached one. From reading Obsidian's code (1.15.1 and 1.16.2) and running the CLI with an empty test `HOME`:
+Nathan installed Xcode 16.4 and quit Obsidian, so the live checks were run.
 
 | Question | Answer |
 |---|---|
-| Where is the socket? | CLI and app both use `$HOME/.obsidian-cli.sock`, so a separate `HOME` should isolate them. **Still to prove live.** |
-| Does a CLI call launch Obsidian? | **No.** It prints "The CLI is unable to find Obsidian" and exits 1 in about 60 ms. No process starts |
-| Is it safe to start the test Obsidian with the normal `HOME`? | **No.** Obsidian deletes whatever socket is there when it starts and again when it quits. It would take over the real one. `scripts/test-obsidian.sh` did this until now |
-| Does a socket mean the CLI is on? | **No.** The socket always exists; the setting is checked on each call |
+| Does a separate `HOME` give the test Obsidian its own socket? | **Yes.** The test one is at `~/.purist-test-home/.obsidian-cli.sock`. `~/.obsidian-cli.sock` was not created |
+| Do calls reach the test vault? | **Yes.** With the test Obsidian quit, a call fails and does not reach anything else |
+| Do both work side by side? | **Not tested.** Needs permission to reopen the real Obsidian. Then: calls must still reach only `test-vault`, and quitting the test one must leave the real socket in place |
+| Does a CLI call launch Obsidian? | **No.** It prints "The CLI is unable to find Obsidian" and exits 1 in about 60 ms |
+| Is it safe to start the test Obsidian with the normal `HOME`? | **No.** Obsidian's code deletes whatever socket is there when it starts and when it quits. `scripts/test-obsidian.sh` used the normal `HOME` until now |
+| Does a socket mean the CLI is on, or Obsidian is ready? | **No.** The CLI setting is checked on each call. One call 12 s after launch waited 19 s, then failed with `Command "eval" not found` because Obsidian was still loading |
 
-### When Nathan has done the above
+No "Keychain Not Found" message was seen in the logs. The test vault's notes were unchanged afterwards.
 
-1. Start the test Obsidian. Check with `lsof` that its socket is in `~/.purist-test-home` and that `~/.obsidian-cli.sock` was not created.
-2. Through `test-cli.sh`, confirm the open vault is `test-vault`.
-3. With permission, open the real Obsidian and repeat step 2.
-4. Quit the test Obsidian. The real socket must survive, and a `test-cli.sh` call must fail rather than reach the real one.
-5. Run `bridge-timing.mjs` on `test-vault`, then on the synthetic vault. Record the results here, with the Obsidian version (the test profile has 1.15.1, the real one 1.16.2).
+### Bridge speed
 
-A changed `HOME` may make macOS show "Keychain Not Found" on first launch. Choose Cancel, never "Reset To Defaults", then try `--use-mock-keychain`.
+20 read-only calls each, in ms: median / slowest. Plugin 0.1.10 on `test-vault`, 0.1.11 on the synthetic vault; Obsidian 1.15.1 on `test-vault`. The synthetic profile started on the app's bundled version.
+
+| Window | `status`, test vault | `snapshot`, test vault (150 KB) | `status`, synthetic | `snapshot`, synthetic (741 KB) |
+|---|---|---|---|---|
+| Visible | 35 / 60 | 46 / 57 | 34 / 60 | 89 / 106 |
+| Covered | 34 / 62 | 44 / 60 | 34 / 62 | 444 / 631 |
+| Hidden | 34 / 63 | 100 / 163 | 34 / 56 | 87 / 93 |
+| Minimised | 34 / 62 | 44 / 48 | 34 / 60 | 87 / 91 |
+
+The slow covered snapshots came right after the cover window was made, and the hidden and minimised ones that followed were fast, so the cause is not established. Even the slowest is well inside the limits.
+
+### What this means for the app
+
+- Health check: a fast failure means not running. A `status` answer within 1 s means healthy. No answer means loading or slow, so keep waiting items queued.
+- After launching Obsidian, keep pinging until `status` answers before sending any write.
 
 ## Tools
 
@@ -41,7 +52,7 @@ A changed `HOME` may make macOS show "Keychain Not Found" on first launch. Choos
 | Plugin repo `scripts/test-env.sh` | Shared checks. Both scripts refuse the real `HOME`, the real profile, any vault that is not a test one, and socket paths that are too long |
 | `scripts/make-synthetic-vault.mjs` | Builds `.synthetic/` (git-ignored): 80 invented projects, 1,140 open tasks, 1,500 other notes |
 | `scripts/synthetic-env.sh` | Points the test scripts at the synthetic vault |
-| `scripts/bridge-timing.mjs` | Times read-only calls with the window visible, covered, hidden and minimised. **Not run yet** |
+| `scripts/bridge-timing.mjs` | Times read-only calls with the window visible, covered, hidden and minimised. |
 
 The refusals were tried, except the wrong-vault-in-profile check and the already-running check. Plugin tests (342) and build pass.
 

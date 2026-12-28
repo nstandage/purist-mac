@@ -49,12 +49,12 @@ async function call(method) {
 
 const win = `const w = require('electron').remote.getCurrentWindow();`;
 const states = {
-	visible: `{ ${win} w.show(); }`,
+	visible: `{ ${win} w.showInactive(); }`,
 	covered: `{ ${win} const { BrowserWindow } = require('electron').remote; const b = w.getBounds();
 		window.__cover = new BrowserWindow({ x: b.x - 20, y: b.y - 20, width: b.width + 40, height: b.height + 40, frame: false, enableLargerThanScreen: true, backgroundColor: '#444444', focusable: false });
 		window.__cover.moveTop(); }`,
 	hidden: `{ ${win} window.__cover?.destroy(); w.hide(); }`,
-	minimised: `{ ${win} w.show(); w.minimize(); }`,
+	minimised: `{ ${win} w.showInactive(); w.minimize(); }`,
 };
 const stat = (list) => {
 	const s = [...list].sort((a, b) => a - b);
@@ -66,14 +66,15 @@ try {
 	for (const [name, code] of Object.entries(states)) {
 		await cdp.evaluate(code);
 		await sleep(3000);
+		const seen = await cdp.evaluate('document.visibilityState');
 		for (const method of ['status', 'snapshot']) {
 			const results = [];
 			for (let i = 0; i < runs; i++) results.push(await call(method));
-			console.log(`| ${name} | ${method} | ${stat(results.map((r) => r.started))} | ${stat(results.map((r) => r.done))} | ${Math.round(results[0].bytes / 1024)} |`);
+			console.log(`| ${name} (page ${seen}) | ${method} | ${stat(results.map((r) => r.started))} | ${stat(results.map((r) => r.done))} | ${Math.round(results[0].bytes / 1024)} |`);
 		}
 	}
 } finally {
-	await cdp.evaluate(`{ ${win} window.__cover?.destroy(); delete window.__cover; w.restore(); w.show(); }`).catch(() => {});
+	await cdp.evaluate(`{ ${win} window.__cover?.destroy(); delete window.__cover; w.restore(); w.showInactive(); }`).catch(() => {});
 	cdp.close();
 	rmSync(spool, { recursive: true, force: true });
 }
