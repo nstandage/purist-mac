@@ -9,6 +9,10 @@ final class AppModel {
 	let preferences = Preferences()
 	let bridge: Bridge
 	let store: Store
+	let outbox: Outbox
+	let attention = Attention()
+	private(set) var panel: QuickAddPanel!
+	private var lastLaunch = Date.distantPast
 	private var timer: Timer?
 
 	private init() {
@@ -22,9 +26,53 @@ final class AppModel {
 		case .failure(let why): bridge = Bridge(instance: .nowhere, spool: spool, device: device, blocked: why.message)
 		}
 		store = Store(bridge: bridge, cache: SnapshotCache(file: AppConfig.folder.appendingPathComponent("snapshot.json")))
+		outbox = Outbox(bridge: bridge, file: AppConfig.folder.appendingPathComponent("outbox.json"))
+		outbox.allowed = { [preferences] in preferences.allowChanges }
+		outbox.ready = { [weak self] in await self?.readyToSend() }
+		outbox.onChange = { [weak self] in self?.attention.refresh() }
+		outbox.onAttention = { [weak self] in self?.attention.notify($0) }
+		outbox.onFinished = { [weak self] _, _ in self?.store.refreshSoon() }
+	}
+
+	/// Asks Purist whether it can take changes now. Returns why not, or nil.
+	func problem() async -> String? {
+		switch await bridge.read("status") {
+		case .finished(let answer):
+			guard let s = try? answer.decode(PuristStatus.self), s.purist.methods?.contains("tasks.add") == true else { return "The Purist plugin is too old for this app." }
+			if !s.tasks.ok { return s.tasks.problem ?? "The Tasks plugin is not working." }
+			return s.indexing ? "Obsidian is still reading your notes." : nil
+		case .rejected(let e): return e.message
+		case .neverRan(let why), .unknown(let why): return why
+		}
+	}
+
+	/// Checked before each waiting change. Starts Obsidian for changes that may wait, but not more than once a minute.
+	private func readyToSend() async -> String? {
+		let why = await problem()
+		if why == Bridge.notRunning, bridge.blocked == nil, outbox.waiting.contains(where: \.waits), Date().timeIntervalSince(lastLaunch) > 60 {
+			lastLaunch = Date()
+			if let cannot = Launcher.start(bridge.instance) { return "\(Bridge.notRunning) \(cannot)" }
+		}
+		return why
+	}
+
+	/// Makes the panel ahead of time, so the shortcut only has to show it.
+	func preparePanel() {
+		panel = QuickAddPanel(file: DraftFile(folder: AppConfig.folder), alreadySent: Set(outbox.items.map(\.id)))
+		attention.refresh()
+	}
+	/// Why the quick-add shortcut can't be used, or nil.
+	@discardableResult
+	func registerShortcuts() -> String? {
+		HotKeys.shared.set(1, preferences.quickAddShortcut) { [weak self] in self?.panel.open() }
 	}
 
 	func start() {
+		preparePanel()
+		attention.start()
+		registerShortcuts()
+		// Settles what was being sent when the app last quit, then sends the rest.
+		outbox.run()
 		store.refreshSoon()
 		guard bridge.blocked == nil else { return }
 		store.watchVault()

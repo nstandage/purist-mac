@@ -5,8 +5,9 @@
 | 0. Checks | **Done** |
 | 1. Plugin API | **Done** |
 | 2. Transport and reading | **Done** |
-| 3. Quick add | In progress |
-| 4-7 | Not started |
+| 3. Quick add | **Done**, except a look at it in front |
+| 4. Task work | In progress |
+| 5-7 | Not started |
 
 ## Needs Nathan now
 
@@ -92,6 +93,26 @@ How it is put together:
 | Release build | Refuses every call until stage 7 |
 | Plugin | The snapshot now also gives each task's direct subtasks and own notes, and its links and tags already picked out, so the app reads no Markdown |
 
+## Stage 3 results (2026-12-28)
+
+`scripts/quick-add-test.mjs --with-obsidian-restarts` drives the real panel with made-up key events, never shown, and checks the notes in `test-vault`. 17 of 17 checks pass:
+
+- Tasks with every field, stacks, edits to stacked tasks and list lines land once each and in order.
+- App killed while typing: the draft and stack are there when it opens again.
+- App killed at 8 moments during sending (0 to 120 ms in): exactly one copy each time.
+- Obsidian closed: tasks wait on disk, the app starts the test Obsidian, and each lands once.
+- App and Obsidian both killed during sending (3 times): one copy in the vault each time, and listed under Needs attention because nothing could confirm it. Never sent again by itself.
+
+**Not checked, because it needs the screen and keyboard:** the global shortcut, the panel over full-screen apps and other Spaces, opening within 150 ms, the suggestion list's position, notifications, and that starting Obsidian does not keep the focus. These are batched for when Nathan says the Mac is free.
+
+| Part | Choice |
+|---|---|
+| Shortcut | The dev build uses ⌃⌥⌘Space and refuses ⌘⇧Space |
+| Changes switch | On in the dev build, which can only reach the test vault. Off in the real one. While off, tasks wait in the queue |
+| ⌘W | Hides the panel and keeps the draft |
+| Dates | Worked out when typed, so "tomorrow" does not move if the task waits past midnight |
+| Old tasks | One that has waited 29 days goes to Needs attention instead of being sent |
+
 ## Tools
 
 | Script | Does |
@@ -105,6 +126,7 @@ How it is put together:
 | `scripts/build.sh`, `scripts/b.sh` | Build the app into `.build/`. `b.sh` prints only errors |
 | `scripts/configure-dev.sh` | Points "Purist Dev" at the test Obsidian. Without it the app makes no calls |
 | `scripts/compare-views.mjs` | Compares every view in the app with Purist's screen |
+| `scripts/quick-add-test.mjs` | Live quick-add test. `--with-obsidian-restarts` also quits and kills the test Obsidian |
 | `scripts/bridge-timing.mjs` | Times read-only calls with the window visible, covered, hidden and minimised. |
 
 The refusals were tried, except the wrong-vault-in-profile check and the already-running check. 

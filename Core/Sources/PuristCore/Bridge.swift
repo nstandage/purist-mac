@@ -142,6 +142,8 @@ public final class Bridge: @unchecked Sendable {
 		await inTurn { await self.settleNow(id, sentAt: sentAt) }
 	}
 
+	func hasAnswer(_ id: RequestID) -> Bool { spool.exists(id, .response) }
+
 	private func settleNow(_ id: RequestID, sentAt: Date) async -> CallOutcome {
 		let startBy = sentAt.addingTimeInterval(times.startWithin)
 		while true {
@@ -241,12 +243,14 @@ public final class Bridge: @unchecked Sendable {
 	}
 
 	static let unanswered = "Obsidian did not answer in time."
+	/// The reason given when no Obsidian is running, so the app can start it.
+	public static let notRunning = "Obsidian is not running."
 
 	/// Why Purist could not be reached, in words. Only for showing.
 	static func reason(_ said: (Int32, String)?) -> String {
 		guard let (code, text) = said else { return unanswered }
 		let t = text.lowercased()
-		if t.contains("unable to find obsidian") { return "Obsidian is not running." }
+		if t.contains("unable to find obsidian") { return notRunning }
 		if t.contains("command line interface is not enabled") || t.contains("cli is not enabled") || (t.contains("enable") && t.contains("command line")) {
 			return "Obsidian’s command line interface is off. Turn it on in Obsidian’s settings, under General."
 		}

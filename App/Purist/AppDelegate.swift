@@ -11,13 +11,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		#if DEV
-		if DumpMode.runIfAsked() { return }
+		if DumpMode.runIfAsked() || PanelTest.runIfAsked() { return }
 		#endif
 		AppModel.shared.start()
 		openWindow()
 	}
 
-	func applicationDidBecomeActive(_ notification: Notification) { AppModel.shared.store.refreshSoon() }
+	func applicationDidBecomeActive(_ notification: Notification) { AppModel.shared.store.refreshSoon(); AppModel.shared.outbox.run() }
 	func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 	func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 	func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -52,5 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		settingsWindow?.makeKeyAndOrderFront(nil)
 		NSApp.activate()
 	}
+	@objc func quickAdd() { AppModel.shared.panel.open() }
+	@objc func showAttention() { AppModel.shared.attention.show() }
 	@objc func refresh() { AppModel.shared.store.refreshSoon() }
 }

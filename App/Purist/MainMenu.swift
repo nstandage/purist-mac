@@ -29,6 +29,7 @@ enum MainMenu {
 			item("Show All", #selector(NSApplication.unhideAllApplications(_:))), .separator(), item("Quit \(name)", #selector(NSApplication.terminate(_:)), "q"),
 		])
 		menu("File", [
+			item("Quick Add…", #selector(AppDelegate.quickAdd), "n"),
 			item("New Window", #selector(AppDelegate.openWindow), "n", [.command, .option]), item("New Tab", #selector(AppDelegate.newWindowForTab(_:)), "t"), .separator(),
 			item("Refresh", #selector(AppDelegate.refresh), "r"), .separator(), item("Close", #selector(NSWindow.performClose(_:)), "w"),
 		])
@@ -38,7 +39,7 @@ enum MainMenu {
 			item("Select All", #selector(NSText.selectAll(_:)), "a"),
 		])
 		menu("View", [item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]), item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
-		menu("Window", [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), item("Zoom", #selector(NSWindow.performZoom(_:)))])
+		menu("Window", [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), item("Zoom", #selector(NSWindow.performZoom(_:))), .separator(), item("Needs Attention", #selector(AppDelegate.showAttention))])
 		menu("Help", [])
 		return main
 	}

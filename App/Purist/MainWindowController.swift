@@ -95,6 +95,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 	}
 
 	private func showBanner() {
+		let stuck = AppModel.shared.outbox.attention.count
+		if stuck > 0 { return banner.show("\(stuck == 1 ? "One change" : "\(stuck) changes") did not go through.", button: "Show…") { AppModel.shared.attention.show() } }
 		guard store.snapshot != nil else { return banner.show(nil) }
 		let time = store.readAt.map { at in
 			let day = Day.today(at) == Day.today() ? "" : "\(Day.relative(Day.today(at), today: Day.today())) at "
@@ -121,14 +123,27 @@ final class Banner: NSView {
 		label.translatesAutoresizingMaskIntoConstraints = false
 		label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
 		addSubview(label)
+		button.translatesAutoresizingMaskIntoConstraints = false
+		button.controlSize = .small
+		button.bezelStyle = .push
+		button.isHidden = true
+		button.target = self
+		button.action = #selector(pressed)
+		addSubview(button)
 		NSLayoutConstraint.activate([
-			label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14), label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+			label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14), label.trailingAnchor.constraint(lessThanOrEqualTo: button.leadingAnchor, constant: -10), button.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14), button.centerYAnchor.constraint(equalTo: label.centerYAnchor),
 			label.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 6), label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
 		])
 	}
 	required init?(coder: NSCoder) { fatalError() }
 	override func updateLayer() { layer?.backgroundColor = NSColor.systemYellow.withAlphaComponent(0.25).cgColor }
-	func show(_ text: String?) {
+	private let button = NSButton(title: "", target: nil, action: nil)
+	private var action: (() -> Void)?
+	@objc private func pressed() { action?() }
+	func show(_ text: String?, button title: String? = nil, _ action: (() -> Void)? = nil) {
+		self.action = action
+		button.title = title ?? ""
+		button.isHidden = title == nil
 		label.stringValue = text ?? ""
 		isHidden = text == nil
 	}
