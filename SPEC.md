@@ -36,6 +36,7 @@ iOS app, Go server, distribution, widgets, due-date reminders, a completed-task 
 6. **Development only touches `test-vault`** in the plugin repo. Never the real vault (`~/Documents/J.A.R.V.I.S.`). Do not make a new copy of the real vault without asking.
 7. **Nothing from the real vault goes in the public plugin repo**: no project names, note text or this spec.
 8. **Only Nathan releases the plugin, changes the real template or turns on real-vault writes.**
+9. **The dev build can only reach the test Obsidian.** It runs `obsidian-cli` with the test `HOME`, and test Obsidian is started with that same `HOME` (a wrapper, or a change to `scripts/test-obsidian.sh`). It may launch only the test instance with the test profile, never plain Obsidian. If the test `HOME` or profile is not configured, it refuses to make any call.
 
 ## 3. Platform and code
 
@@ -57,9 +58,13 @@ The protocol exists: see `src/obsidian/bridge.ts` and `src/data/apiTypes.ts`.
 - Read `<id>.started.json` and `<id>.response.json`. Watch the folder or poll every 25 ms. Delete all files after.
 - **Ignore the CLI's output and exit code.** It exits 0 on failure.
 - One request at a time.
+- Before writing a request file, save its ID and state `sending` in the disk queue.
+- On relaunch, resolve every `sending` ID from its response file, started file or `requests.state` before sending anything else. Only then clean up its spool files.
+- Hold later writes while an earlier one is unresolved (backend spec section 8).
+- `read_only` leaves queued items waiting; it does not move them to Needs attention.
 - No started file by `startBy` + 1 s: never ran, safe to retry.
 - Started but no response within 15 s (40 s for project creation): for writes, ask `requests.state` if the `instance` is unchanged. Otherwise the result is **unknown**. Never retry it.
-- On launch, delete stale spool files the queue no longer needs.
+- Delete stale spool files the queue no longer needs.
 
 Each Mac needs Obsidian's **Command line interface** setting on.
 
@@ -69,12 +74,23 @@ Read `snapshot` on launch, on activation, after every change, every 30 s while a
 
 ## 5. Plugin changes
 
-Work on a branch in the plugin repo. Every write goes through `runTransaction` or the plugin's existing property-writing path, shares the one write queue, returns a `changeId` and can be undone. The API never opens a window. Existing API calls and in-Obsidian behaviour stay compatible (the Go server depends on them). Verify each gap in the code before building it.
+Work on a branch in the plugin repo. Every write shares the one write queue. Task and list-line writes go through `runTransaction`, property writes through the plugin's existing property path, and each returns a `changeId` that can be undone. Exceptions:
+
+- **Create project:** undo trashes the note only if unchanged; otherwise refuse and explain.
+- **Rename project:** undo renames it back if there is no clash.
+- **Perspectives and favorites:** no undo. Confirm before deleting a perspective.
+
+The API never opens a window, except that `ui.open` focuses Obsidian. Existing API calls and in-Obsidian behaviour stay compatible (the Go server depends on them). Verify each gap in the code before building it.
 
 | Need | Change |
 |---|---|
 | Task notes | `tasks.add` accepts note lines; `tasks.edit` can replace a task's plain note lines without touching subtasks |
 | Position | `tasks.add` and a move can go before, after or under a given task |
+| Move to Inbox | A move currently requires a live project. Accept the Inbox as a destination |
+| Read-only mode | Add `lists.headings` and `ui.open` to `READ_METHODS`, or both fail while changes are off |
+| Views | `views.projects` covers live projects only. Provide views for someday (and other non-live) projects, so go-to-project, search and jump work. For tasks with no view (excluded folders), open the note in Obsidian |
+| Context tags | Check whether snapshot tags cover open tasks only. If so, also return every known context subtag |
+| Settings | Return the effective settings (after `loadSettings` defaults) from `status` or `snapshot` |
 | Uncomplete | `tasks.uncomplete` restores a completed task and the subtasks closed with it. For a repeating task, also remove the generated next occurrence if unchanged; if it changed, keep it and say so. Do not rely on `changes.undo`, which fails when neighbouring lines changed. `tasks.complete` must return what is needed to do this |
 | Uncancel | The same for cancelled tasks |
 | Several tasks | Complete, cancel, delete, move and edit accept several refs, with **one** `changeId` and no partial result |
@@ -167,6 +183,8 @@ A fixed panel along the bottom, always present; ⌥⌘I hides and shows it. Sele
 | Sidebar, area | New project in area | Same | |
 | Inspector | Save, return to the list | | |
 
+In the inspector's Note field, ↩ is a new line and ⌘↩ saves.
+
 ⌥↩ equals ↩. A new task is typed inline; leaving it empty creates nothing. In Upcoming, tags and perspectives it goes into the selected task's note, after its subtree (above for ⇧↩), and stays visible until clean-up. With nothing selected it goes to the Inbox.
 
 ### Projects
@@ -210,7 +228,7 @@ Onto a project or Inbox moves them. Within a project or Inbox view, dragging reo
 
 ## 9. Settings
 
-- Vault (folder picker). Projects folder, Inbox, headings, properties and statuses come from Purist's settings (`<vault>/.obsidian/plugins/purist/data.json`); show them read-only with "change in Purist".
+- Vault (folder picker). Projects folder, Inbox, headings, properties and statuses come from Purist's settings (`<vault>/.obsidian/plugins/purist/data.json`); take the effective values from the API (the file only as a fallback, since it can lack keys) and show them read-only with "change in Purist".
 - Quick-add shortcut and optional open-window shortcut (unset).
 - List notes for quick add.
 - Default project status and sequential.
@@ -260,4 +278,4 @@ Commit at the end of each. Keep `PROGRESS.md` with what is done, choices made an
 - Run read-only and compare views with Purist.
 - **STOP.** Nathan turns on changes. Then he retires the macro and the app takes ⌘⇧Space.
 
-Also check the MacBook Air runs macOS 15 or later, and copy the signed app to it.
+Also set up the MacBook Air (macOS 15 or later). A copy of a Personal Team build may not run there, so check; building on that Mac may be simpler.
