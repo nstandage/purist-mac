@@ -173,7 +173,7 @@ Built and tested together, because the sidebar, inspector and undo are shared.
 
 The Release build compiles, and holds none of the test code. It was not signed or opened.
 
-`scripts/window-test.mjs --offline` now has 100 checks and all pass. `compare-views.mjs` still matches 168 of 168 views and the sidebar. 63 unit tests pass. Perspectives and favorites live in the plugin's settings, and the test left those exactly as they were.
+`scripts/window-test.mjs --offline` now has 100 checks and all pass. `compare-views.mjs` still matches 168 of 168 views and the sidebar. 64 unit tests pass. Perspectives and favorites live in the plugin's settings, and the test left those exactly as they were.
 
 **A bug found on the way:** shortcuts went by key position, and this Mac uses Colemak DHm, so D acted as S and so on. Letters now go by what they type, in any layout. The tests had the same mistake, and now press the key that really types each letter.
 
@@ -230,8 +230,8 @@ Real key presses and mouse movements, with the dev app and `test-vault`. Times a
 
 What it found, all fixed:
 
-- **Obsidian came to the front** when the dev app started it. macOS ignores a background app that asks to put another in front. The app now reopens what was there, for the first 5 seconds only. Obsidian still shows for about 0.15 s, twice. The real Obsidian is started another way, in the background, with the same safeguard, and **that way has not been tried**.
-- **With notifications off, a refused task could go unnoticed.** Needs Attention now opens by itself, without taking the keyboard, and Settings says notifications are off.
+- **Obsidian came to the front** when the dev app started it. macOS ignores a background app that asks to put another in front. The app now reopens what was there, for the first 5 seconds only. Obsidian still shows for about 0.15 s, twice. The real Obsidian is started another way, in the background, with the same safeguard, and **that way has not been tried**. If Obsidian itself was in front, nothing is reopened, so the dev build can never open the real one. That rule has a unit test.
+- **With notifications off, a refused task could go unnoticed.** Needs Attention now opens by itself, over full-screen apps too, without taking the keyboard, and Settings says notifications are off.
 - **After a crash, macOS asked whether to reopen windows,** and quick add did not work until that was answered. It no longer asks.
 - **The + beside Perspectives moved away from the mouse,** so clicking it folded the section. It now follows the name.
 - **Looks:** the suggestion list cut off its first row and the area names, the sidebar was too narrow for "Upcoming", and the perspective editor hid its last option.

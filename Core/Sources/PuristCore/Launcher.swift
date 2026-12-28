@@ -36,6 +36,13 @@ public enum Launcher {
 		}
 	}
 
+	/// What may be opened to put an app back in front. Never Obsidian: macOS takes the test one and the real one for the same
+	/// app, so opening it from the dev build could reach the real one.
+	static func reopenable(_ id: String?, _ url: URL?) -> URL? {
+		guard let id, let url, id.lowercased() != "md.obsidian", url.lastPathComponent.lowercased() != "obsidian.app" else { return nil }
+		return url
+	}
+
 	/// A program started directly comes to the front by itself, and again when its window appears. This puts back what was
 	/// there, only in the first seconds, so that going to Obsidian on purpose afterwards works.
 	@MainActor
@@ -51,7 +58,7 @@ public enum Launcher {
 				try? await Task.sleep(nanoseconds: 100_000_000)
 				// macOS ignores that from an app that isn't in front itself, but not a request to open the app.
 				guard taken() else { continue }
-				guard !front.isTerminated, let url = front.bundleURL else { return }
+				guard !front.isTerminated, let url = reopenable(front.bundleIdentifier, front.bundleURL) else { return }
 				let config = NSWorkspace.OpenConfiguration()
 				config.addsToRecentItems = false
 				_ = try? await NSWorkspace.shared.openApplication(at: url, configuration: config)

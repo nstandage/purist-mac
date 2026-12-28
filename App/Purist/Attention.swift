@@ -51,11 +51,15 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
 	private func window(orderedFront: Bool) -> NSWindow {
 		let shown: NSWindow
 		if let window { shown = window } else {
-			let w = NSWindow(contentViewController: NSHostingController(rootView: AttentionView(list: list)))
+			// A panel like quick add's: an ordinary window would not show over another app in full screen.
+			let w = NSPanel(contentRect: .zero, styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
+			w.contentViewController = NSHostingController(rootView: AttentionView(list: list))
 			w.title = "Needs Attention"
-			w.styleMask = [.titled, .closable, .resizable]
+			w.isFloatingPanel = true
+			w.hidesOnDeactivate = false
 			w.setContentSize(NSSize(width: 520, height: 380))
 			w.isReleasedWhenClosed = false
+			w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 			w.center()
 			window = w
 			shown = w
