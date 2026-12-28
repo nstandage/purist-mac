@@ -2,13 +2,13 @@
 
 | Stage | State |
 |---|---|
-| 0. Checks | Done except the side-by-side check |
-| 1-7 | Not started |
+| 0. Checks | **Done** |
+| 1. Plugin API | In progress |
+| 2-7 | Not started |
 
 ## Needs Nathan now
 
-1. Permission to reopen the real Obsidian, for the last isolation check (below).
-2. Sign in to Xcode (Settings > Accounts) with the free Personal Team. Xcode 16.4 is installed, but no account or signing identity was found on 2026-12-28. Needed before the first signed build in stage 2.
+1. Sign in to Xcode (Settings > Accounts) with the free Personal Team. Xcode 16.4 is installed, but no account or signing identity was found on 2026-12-28. Needed before the first signed build in stage 2.
 
 ## Stage 0 results (2026-12-28)
 
@@ -18,7 +18,8 @@ Nathan installed Xcode 16.4 and quit Obsidian, so the live checks were run.
 |---|---|
 | Does a separate `HOME` give the test Obsidian its own socket? | **Yes.** The test one is at `~/.purist-test-home/.obsidian-cli.sock`. `~/.obsidian-cli.sock` was not created |
 | Do calls reach the test vault? | **Yes.** With the test Obsidian quit, a call fails and does not reach anything else |
-| Do both work side by side? | **Not tested.** Needs permission to reopen the real Obsidian. Then: calls must still reach only `test-vault`, and quitting the test one must leave the real socket in place |
+| Do both work side by side? | **Yes** (Nathan allowed reopening the real one). With both open, every test call reached `test-vault`, even with no vault named, and asking for the real vault by name gave "Vault not found". Quitting the test one left the real socket in place, and later test calls failed |
+| Does opening Obsidian normally work while the test one is open? | **No.** macOS treats them as one app, so the Dock or `open -a` only brings the test one forward. Quit the test one first, or use `open -n -a Obsidian` |
 | Does a CLI call launch Obsidian? | **No.** It prints "The CLI is unable to find Obsidian" and exits 1 in about 60 ms |
 | Is it safe to start the test Obsidian with the normal `HOME`? | **No.** Obsidian's code deletes whatever socket is there when it starts and when it quits. `scripts/test-obsidian.sh` used the normal `HOME` until now |
 | Does a socket mean the CLI is on, or Obsidian is ready? | **No.** The CLI setting is checked on each call. One call 12 s after launch waited 19 s, then failed with `Command "eval" not found` because Obsidian was still loading |
