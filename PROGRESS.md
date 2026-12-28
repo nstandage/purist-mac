@@ -3,12 +3,13 @@
 | Stage | State |
 |---|---|
 | 0. Checks | **Done** |
-| 1. Plugin API | In progress |
-| 2-7 | Not started |
+| 1. Plugin API | **Done** |
+| 2. Transport and reading | In progress |
+| 3-7 | Not started |
 
 ## Needs Nathan now
 
-1. Sign in to Xcode (Settings > Accounts) with the free Personal Team. Xcode 16.4 is installed, but no account or signing identity was found on 2026-12-28. Needed before the first signed build in stage 2.
+Nothing. Signing is ready: Personal Team `4YF3X5R4SE` (2026-12-28).
 
 ## Stage 0 results (2026-12-28)
 
@@ -55,18 +56,38 @@ The slow covered snapshots came right after the cover window was made, and the h
 - After launching Obsidian, keep pinging until `status` answers before sending any write. A pop-up in Obsidian can stall it for any length of time.
 - When the dev app launches the test Obsidian, it must pass `--use-mock-keychain`.
 
+## Stage 1 results (2026-12-28)
+
+Every row of the table in section 5 of the spec is built, on the plugin's local branch `mac-app-api`.
+
+- **Checks:** 381 unit tests pass, and the build has 0 errors. `scripts/e2e-bridge.mjs` makes 63 checks over the real CLI and file bridge in `test-vault`: each kind of change, no pop-up at any moment, and each undo restoring every note byte for byte.
+- **Not tested live:** `ui.open` (it takes the focus), turning a task into a project with a parent (unit tested only), and the older server-driven `e2e` scripts, which were not re-run.
+
+What the calls do where the spec left room:
+
+| Call | Choice |
+|---|---|
+| Notes | `tasks.edit` needs `notesWere`, the text the app started from, and refuses if the notes changed since |
+| Reopening | `complete` and `cancel` return `closed`. The app sends it back to `uncomplete` or `uncancel`. A next occurrence that was changed is kept, and the message says so |
+| Someday and other unlisted projects | Their views are in `views.otherProjects`, so `views.projects` still means the listed ones for the Go server |
+| Project place | `place` (`before`, `after` or `last`) renumbers only when there is no room between neighbours |
+| Parent | Moving a project under a parent also gives it the parent's area |
+| Rename | Obsidian asks about links unless its setting says always. The plugin answers "always" for that one call and leaves the setting alone |
+| Creating | QuickAdd opens the new note in Obsidian, replacing what was there. The plugin now puts back what was open |
+
 ## Tools
 
 | Script | Does |
 |---|---|
 | Plugin repo `scripts/test-obsidian.sh` | Starts the test Obsidian with its own profile and `HOME` |
 | Plugin repo `scripts/test-cli.sh` | The only way to call the CLI in development |
+| Plugin repo `scripts/e2e-bridge.mjs` | Tests every new API write and its undo in `test-vault` |
 | Plugin repo `scripts/test-env.sh` | Shared checks. Both scripts refuse the real `HOME`, the real profile, any vault that is not a test one, and socket paths that are too long |
 | `scripts/make-synthetic-vault.mjs` | Builds `.synthetic/` (git-ignored): 80 invented projects, 1,140 open tasks, 1,500 other notes |
 | `scripts/synthetic-env.sh` | Points the test scripts at the synthetic vault |
 | `scripts/bridge-timing.mjs` | Times read-only calls with the window visible, covered, hidden and minimised. |
 
-The refusals were tried, except the wrong-vault-in-profile check and the already-running check. Plugin tests (342) and build pass.
+The refusals were tried, except the wrong-vault-in-profile check and the already-running check. 
 
 ## Choices
 
