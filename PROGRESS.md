@@ -22,9 +22,19 @@ Nathan installed Xcode 16.4 and quit Obsidian, so the live checks were run.
 | Does opening Obsidian normally work while the test one is open? | **No.** macOS treats them as one app, so the Dock or `open -a` only brings the test one forward. Quit the test one first, or use `open -n -a Obsidian` |
 | Does a CLI call launch Obsidian? | **No.** It prints "The CLI is unable to find Obsidian" and exits 1 in about 60 ms |
 | Is it safe to start the test Obsidian with the normal `HOME`? | **No.** Obsidian's code deletes whatever socket is there when it starts and when it quits. `scripts/test-obsidian.sh` used the normal `HOME` until now |
-| Does a socket mean the CLI is on, or Obsidian is ready? | **No.** The CLI setting is checked on each call. One call 12 s after launch waited 19 s, then failed with `Command "eval" not found` because Obsidian was still loading |
+| Does a socket mean the CLI is on, or Obsidian is ready? | **No.** The CLI setting is checked on each call. See the pop-up below for the one call that hung |
 
-No "Keychain Not Found" message was seen in the logs. The test vault's notes were unchanged afterwards.
+The test vault's notes were unchanged afterwards.
+
+### "Keychain Not Found" pop-ups (fixed 2026-12-28)
+
+Nathan saw this about four times. An earlier version of this file wrongly said none had appeared.
+
+- **Cause:** the test `HOME` has no login keychain, so macOS asked about it on every test launch. Obsidian hangs until it is answered, which is also why one early call took 19 s and then failed.
+- **Fix:** `scripts/test-obsidian.sh` now passes `--use-mock-keychain`. It is the only place that starts a test or synthetic Obsidian. The dev app must pass it too.
+- **Checked on the next launch:** no pop-up window in 16 s, none of the keychain errors every earlier launch logged, and the first call took 35 ms. The synthetic vault has not been relaunched since, but uses the same script.
+- **Real keychain:** the log shows the pop-up's reset ran for the test `HOME`. The real login keychain is intact: still the default, not renamed or replaced. Nothing was changed by hand.
+
 
 ### Bridge speed
 
@@ -42,7 +52,8 @@ The slow covered snapshots came right after the cover window was made, and the h
 ### What this means for the app
 
 - Health check: a fast failure means not running. A `status` answer within 1 s means healthy. No answer means loading or slow, so keep waiting items queued.
-- After launching Obsidian, keep pinging until `status` answers before sending any write.
+- After launching Obsidian, keep pinging until `status` answers before sending any write. A pop-up in Obsidian can stall it for any length of time.
+- When the dev app launches the test Obsidian, it must pass `--use-mock-keychain`.
 
 ## Tools
 
