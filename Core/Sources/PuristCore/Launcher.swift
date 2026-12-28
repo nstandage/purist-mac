@@ -24,22 +24,37 @@ public enum Launcher {
 			giveBackFocus(to: front, from: process.processIdentifier)
 			return nil
 		case .real:
+			let front = NSWorkspace.shared.frontmostApplication
 			let config = NSWorkspace.OpenConfiguration()
 			config.activates = false
 			config.addsToRecentItems = false
-			NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/Applications/Obsidian.app"), configuration: config)
+			NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/Applications/Obsidian.app"), configuration: config) { app, _ in
+				guard let pid = app?.processIdentifier else { return }
+				Task { @MainActor in giveBackFocus(to: front, from: pid) }
+			}
 			return nil
 		}
 	}
 
-	/// A program started directly comes to the front by itself. This puts back what was there, once.
+	/// A program started directly comes to the front by itself, and again when its window appears. This puts back what was
+	/// there, only in the first seconds, so that going to Obsidian on purpose afterwards works.
 	@MainActor
 	private static func giveBackFocus(to front: NSRunningApplication?, from pid: pid_t) {
-		guard let front else { return }
+		guard let front, front.processIdentifier != pid else { return }
+		func taken() -> Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == pid }
 		Task { @MainActor in
-			for _ in 0..<100 {
+			let end = Date().addingTimeInterval(5)
+			while Date() < end {
+				try? await Task.sleep(nanoseconds: 50_000_000)
+				guard taken() else { continue }
+				front.activate()
 				try? await Task.sleep(nanoseconds: 100_000_000)
-				if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { front.activate(); return }
+				// macOS ignores that from an app that isn't in front itself, but not a request to open the app.
+				guard taken() else { continue }
+				guard !front.isTerminated, let url = front.bundleURL else { return }
+				let config = NSWorkspace.OpenConfiguration()
+				config.addsToRecentItems = false
+				_ = try? await NSWorkspace.shared.openApplication(at: url, configuration: config)
 			}
 		}
 	}

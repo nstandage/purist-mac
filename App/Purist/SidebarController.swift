@@ -345,6 +345,8 @@ final class SidebarCell: NSTableCellView {
 		default: nil
 		}
 		add.isHidden = adds == nil
+		// Under the mouse, a heading shows its own arrow at the right edge and everything there moves. So its + follows the name.
+		if case .heading = item.id { stack.insertArrangedSubview(add, at: 2) } else { stack.addArrangedSubview(add) }
 		add.toolTip = adds
 		add.setAccessibilityLabel(adds)
 		count.stringValue = item.count > 0 ? "\(item.count)" : ""

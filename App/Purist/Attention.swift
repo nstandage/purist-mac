@@ -24,8 +24,15 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
 		list.reason = outbox.lastReason
 		NSApp.dockTile.badgeLabel = list.items.isEmpty ? nil : String(list.items.count)
 	}
+	/// False when notifications are off for this app, which hides the Dock badge too.
+	static func canNotify() async -> Bool {
+		let s = await UNUserNotificationCenter.current().notificationSettings()
+		return [.authorized, .provisional].contains(s.authorizationStatus) && s.alertSetting == .enabled && s.alertStyle != .none
+	}
 	func notify(_ item: OutboxItem) {
 		guard !quiet else { return }
+		// Without notifications the window itself appears, or a task from quick add could fail unseen.
+		Task { if await !Self.canNotify() { window(orderedFront: true) } }
 		let content = UNMutableNotificationContent()
 		content.title = item.isUnknown ? "A change may not have been made" : "A change was not made"
 		content.body = "\(item.title)\n\(item.reason ?? "")"
@@ -36,7 +43,14 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
 	nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
 
 	@objc func show() {
-		if window == nil {
+		window(orderedFront: false).makeKeyAndOrderFront(nil)
+		NSApp.activate()
+	}
+	/// Ordered front, it is seen in any app and leaves the keyboard where it is.
+	@discardableResult
+	private func window(orderedFront: Bool) -> NSWindow {
+		let shown: NSWindow
+		if let window { shown = window } else {
 			let w = NSWindow(contentViewController: NSHostingController(rootView: AttentionView(list: list)))
 			w.title = "Needs Attention"
 			w.styleMask = [.titled, .closable, .resizable]
@@ -44,9 +58,10 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
 			w.isReleasedWhenClosed = false
 			w.center()
 			window = w
+			shown = w
 		}
-		window?.makeKeyAndOrderFront(nil)
-		NSApp.activate()
+		if orderedFront { shown.orderFrontRegardless() }
+		return shown
 	}
 }
 

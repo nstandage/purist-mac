@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
 	@ObservedObject var preferences: Preferences
+	@State private var canNotify = true
 	private var model: AppModel { .shared }
 
 	var body: some View {
@@ -48,6 +49,11 @@ struct SettingsView: View {
 				Toggle("Open at login", isOn: Binding(get: { LoginItem.isOn }, set: { LoginItem.set($0); preferences.objectWillChange.send() }))
 				Toggle("Show in the menu bar", isOn: Binding(get: { preferences.menuBarItem }, set: { preferences.menuBarItem = $0; model.menuBar.refresh() }))
 				LabeledContent("Open the main window") { global(\.windowShortcut) }
+				if !canNotify {
+					LabeledContent("Notifications are off, so changes that fail open a window instead") {
+						Button("Turn On…") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(Bundle.main.bundleIdentifier ?? "")")!) }
+					}
+				}
 			}
 			if let s = model.store.snapshot?.settings {
 				Section("From Purist (change these in Purist’s settings in Obsidian)") {
@@ -60,6 +66,8 @@ struct SettingsView: View {
 			}
 		}
 		.formStyle(.grouped)
+		.task { canNotify = await Attention.canNotify() }
+		.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { canNotify = await Attention.canNotify() } }
 	}
 
 	/// A shortcut that works in every app. The old one comes back if the new one can't be used.

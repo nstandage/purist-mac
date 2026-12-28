@@ -6,6 +6,7 @@ final class SuggestionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 	struct Item { var title: String; var label: String; var dimmed: Bool; var pick: @MainActor () -> Void }
 	private let window: NSPanel
 	private let table = NSTableView()
+	private let scroll = NSScrollView()
 	private(set) var items: [Item] = []
 	var isOpen: Bool { !items.isEmpty }
 	var selected: Int { table.selectedRow }
@@ -32,9 +33,8 @@ final class SuggestionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 		table.delegate = self
 		table.target = self
 		table.action = #selector(clicked)
-		let scroll = NSScrollView()
 		scroll.documentView = table
-		scroll.hasVerticalScroller = true
+		scroll.automaticallyAdjustsContentInsets = false
 		scroll.drawsBackground = false
 		let back = NSVisualEffectView()
 		back.material = .menu
@@ -49,17 +49,22 @@ final class SuggestionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 
 	func show(_ new: [Item], under view: NSView) {
 		items = new
-		guard !new.isEmpty, let parent = view.window else { return close() }
+		// At once: anything below that lays out the table must not ask for rows that are gone.
 		table.reloadData()
-		table.selectRowIndexes([0], byExtendingSelection: false)
-		table.scrollRowToVisible(0)
+		guard !new.isEmpty, let parent = view.window else { return close() }
 		let below = parent.convertToScreen(view.convert(view.bounds, to: nil))
 		let height = CGFloat(min(new.count, 9)) * 24
 		var frame = NSRect(x: below.minX, y: below.minY - height - 3, width: below.width, height: height)
 		if let screen = parent.screen, frame.minY < screen.visibleFrame.minY { frame.origin.y = below.maxY + 3 }
 		window.setFrame(frame, display: true)
-		window.contentView?.subviews.first?.frame = NSRect(origin: .zero, size: frame.size)
-		table.tableColumns[0].width = frame.width
+		// The rows are made after the window has its size, and leave room for a scroll bar that is always there.
+		scroll.frame = NSRect(origin: .zero, size: frame.size)
+		scroll.hasVerticalScroller = new.count > 9
+		scroll.tile()
+		table.tableColumns[0].width = scroll.contentSize.width
+		table.reloadData()
+		table.selectRowIndexes([0], byExtendingSelection: false)
+		table.scroll(.zero)
 		if parent.isVisible, window.parent == nil { parent.addChildWindow(window, ordered: .above) }
 	}
 	func close() {
@@ -83,7 +88,7 @@ final class SuggestionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 	@objc private func clicked() { pick() }
 
 	func numberOfRows(in tableView: NSTableView) -> Int { items.count }
-	func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? { Self.view(items[row]) }
+	func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? { items.indices.contains(row) ? Self.view(items[row]) : nil }
 	static func view(_ item: Item) -> NSView {
 		let title = NSTextField(labelWithString: item.title), label = NSTextField(labelWithString: item.label)
 		title.lineBreakMode = .byTruncatingTail
@@ -91,8 +96,16 @@ final class SuggestionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 		title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 		label.textColor = .tertiaryLabelColor
 		label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-		let stack = NSStackView(views: [title, NSView(), label])
-		stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
-		return stack
+		let spacer = NSView()
+		spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+		let stack = NSStackView(views: [title, spacer, label]), cell = NSTableCellView()
+		stack.distribution = .fill
+		stack.translatesAutoresizingMaskIntoConstraints = false
+		cell.addSubview(stack)
+		NSLayoutConstraint.activate([
+			stack.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 8), stack.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
+			stack.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+		])
+		return cell
 	}
 }

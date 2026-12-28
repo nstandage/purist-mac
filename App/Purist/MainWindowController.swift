@@ -39,7 +39,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		inspector.view.isHidden = AppModel.shared.preferences.hidesInspector
 		let split = NSSplitViewController()
 		let side = NSSplitViewItem(sidebarWithViewController: sidebar)
-		side.minimumThickness = 180
+		side.minimumThickness = 220
 		side.maximumThickness = 420
 		split.addSplitViewItem(side)
 		split.addSplitViewItem(NSSplitViewItem(viewController: content))

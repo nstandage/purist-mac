@@ -110,7 +110,7 @@ struct PerspectiveForm: View {
 					TextEditor(text: $editor.draft.query).font(.body.monospaced()).autocorrectionDisabled().frame(minHeight: 150).accessibilityLabel("Tasks query")
 					Text(editor.preview).foregroundStyle(editor.hasError ? .red : .secondary).textSelection(.enabled)
 				} header: { Text("Tasks query") } footer: {
-					Text("Filters, sort and limit apply. “hide”, “show”, “short mode” and “group by” lines have no effect: use Group by below.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+					Text("Filters, sort and limit apply. “hide”, “show”, “short mode” and “group by” lines have no effect: use Group by below.").foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
 				}
 				Picker("Group by", selection: $editor.draft.groupBy) { ForEach(PerspectiveDraft.groupings, id: \.0) { Text($0.1).tag($0.0) } }
 				Toggle(isOn: $editor.draft.onlyAvailable) {
@@ -125,6 +125,6 @@ struct PerspectiveForm: View {
 				Button("Cancel", action: editor.cancel).keyboardShortcut(.cancelAction)
 				Button("Save", action: editor.save).keyboardShortcut(.defaultAction).disabled(editor.isSaving)
 			}.padding()
-		}.frame(minWidth: 520, minHeight: 560)
+		}.frame(minWidth: 520, minHeight: 640)
 	}
 }

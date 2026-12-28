@@ -5,22 +5,22 @@
 | 0. Checks | **Done** |
 | 1. Plugin API | **Done** |
 | 2. Transport and reading | **Done** |
-| 3. Quick add | **Done**, except a look at it in front |
-| 4. Task work | **Done**, except a look at it in front |
-| 5. Projects | **Done**, except a look at it in front |
-| 6. Parity | **Done**, except a look at it in front |
+| 3. Quick add | **Done**, and tried on screen |
+| 4. Task work | **Done**, and tried on screen |
+| 5. Projects | **Done**, and tried on screen |
+| 6. Parity | **Done**, and tried on screen |
 | 7. Real vault | **Waits for Nathan.** See the list below |
 
 ## Needs Nathan now
 
-Everything that can be done without him is done. In this order:
+Everything that can be done without him is done, including the checks on screen (below). In this order:
 
-1. **Look at the app in front**, when the Mac is free. It takes over the keyboard and screen. Not tried yet: the global shortcut, the panel over full-screen apps and other Spaces, opening within 150 ms, where the suggestion list appears, notifications, Obsidian starting without taking the focus, real dragging, recording a shortcut in Settings, the menu bar item, and opening at login.
-2. **Merge and release the plugin**, then update it through BRAT. The work is on the local branch `mac-app-api`, not pushed.
-3. **Turn on Obsidian's command line on each Mac.** It appears to be off on the Mac Studio.
-4. **Approve the project template change** below, make it in the real vault, and turn on "Project template accepts answers from the API" in Purist's settings.
-5. Then the app reads the real vault with changes off, and its views are compared with Purist's.
-6. **Turn on changes** in the app's Settings, retire the macro, and give the app ⌘⇧Space.
+1. **Merge and release the plugin**, then update it through BRAT. The work is on the local branch `mac-app-api`, not pushed.
+2. **Turn on Obsidian's command line on each Mac.** It appears to be off on the Mac Studio.
+3. **Approve the project template change** below, make it in the real vault, and turn on "Project template accepts answers from the API" in Purist's settings.
+4. Then the app reads the real vault with changes off, and its views are compared with Purist's.
+5. **Turn on changes** in the app's Settings, retire the macro, and give the app ⌘⇧Space.
+6. **Three things to look at then**, because they could not be tried here: allow notifications when the real app asks, and see that one appears; quit Obsidian, add a task, and see that Obsidian starts without coming to the front; turn on Open at login and log in again.
 
 ### The project template change
 
@@ -191,15 +191,15 @@ The Release build compiles, and holds none of the test code. It was not signed o
 | Completing and cancelling with subtasks, one undo, the setting that turns the question off | Space, X | Live test, with the setting on and off |
 | Recurring tasks | Space | Live test |
 | Select several, complete, move, cancel, delete, edit, add, open in Obsidian, undo | Keys, menus, right-click | Live test, except opening in Obsidian, which was checked in the plugin's test |
-| Changing keys, with a warning when two clash | Settings, Shortcuts | Laid out and looked at. Recording a key not tried |
+| Changing keys, with a warning when two clash | Settings, Shortcuts | On screen: recording, refusing, clearing and the warning |
 | Process Inbox: all eight actions, title box, what is under a task, skipping, linked project first | Z, or the toolbar | Live test |
 | Turn into project, new project from the move list | Process Inbox, right-click, M | Live test in Process Inbox and from M. Right-click does the same as M |
 | Warning when other tasks depend on one | Before turning it into a project | Live test |
 | Perspectives: query, group by, only available, live preview, errors | Editor window | Live test |
-| Favorites: add, remove, reorder | Star, right-click, drag | Live test, except the mouse |
+| Favorites: add, remove, reorder | Star, right-click, drag | Live test, and dragged on screen |
 | Command: Move task at cursor | Not in the app. It is for the Obsidian editor | |
 
-Beyond the README: search (/), jump (⌘O), menu bar item, open at login and notifications. Search and jump are in the live test. **The other three have not been tried**: they need the screen, or change this Mac.
+Beyond the README: search (/), jump (⌘O), menu bar item, open at login and notifications. Search and jump are in the live test. The other three were tried on screen, below.
 
 | Part | Choice |
 |---|---|
@@ -209,6 +209,32 @@ Beyond the README: search (/), jump (⌘O), menu bar item, open at login and not
 | Perspective changed elsewhere | Nothing is replaced until Save is pressed a second time |
 | Favorites | The app sends the whole list. The plugin keeps any it did not show because the note is missing |
 | Show on start day | In the View menu. The plugin gained `settings.update` for it, which can change nothing else |
+
+## On-screen results (2026-12-28)
+
+Real key presses and mouse movements, with the dev app and `test-vault`. Times are from the key press to the panel being on screen and having the keyboard.
+
+| Check | Result |
+|---|---|
+| Quick add from another app | 38 to 62 ms over ten opens. 62 to 96 ms for the first open after the app starts |
+| With Obsidian closed, or frozen | 62 and 67 ms, with a note saying why. Both tasks were saved once |
+| Over a full-screen app | Works. Not tried: a second ordinary desktop |
+| Focus | The other app stays in front, and typing goes back to it after adding or closing. Nothing typed leaked into it |
+| Obsidian starting | The test one was left in front. Fixed, below |
+| Dragging | Tasks reorder, nest and move to a project. A project moves under another. Favorites reorder. Reordering and nesting a task, and moving a project, were undone, the project's note byte for byte |
+| Recording a shortcut | A plain letter is refused, the new one works from another app and the old one stops |
+| Menu bar item | Its menu is right, and a jump opens the app there |
+| Open at login | macOS confirmed it was added, and it was turned off again. Not tried: logging in |
+| A refused change | It waits in Needs Attention with the reason. **The notification and Dock badge were not seen**, because notifications are off for Purist Dev on this Mac |
+| Right-click, Process Inbox, perspective editor, Settings | Opened and looked at |
+
+What it found, all fixed:
+
+- **Obsidian came to the front** when the dev app started it. macOS ignores a background app that asks to put another in front. The app now reopens what was there, for the first 5 seconds only. Obsidian still shows for about 0.15 s, twice. The real Obsidian is started another way, in the background, with the same safeguard, and **that way has not been tried**.
+- **With notifications off, a refused task could go unnoticed.** Needs Attention now opens by itself, without taking the keyboard, and Settings says notifications are off.
+- **After a crash, macOS asked whether to reopen windows,** and quick add did not work until that was answered. It no longer asks.
+- **The + beside Perspectives moved away from the mouse,** so clicking it folded the section. It now follows the name.
+- **Looks:** the suggestion list cut off its first row and the area names, the sidebar was too narrow for "Upcoming", and the perspective editor hid its last option.
 
 ## Tools
 

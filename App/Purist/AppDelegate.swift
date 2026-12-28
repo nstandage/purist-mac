@@ -23,7 +23,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
 	func applicationDidBecomeActive(_ notification: Notification) { AppModel.shared.store.refreshSoon(); AppModel.shared.outbox.run() }
 	func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-	func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 	func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
 		if !hasVisibleWindows { openWindow() }
 		return true
