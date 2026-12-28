@@ -53,7 +53,7 @@ enum DumpMode {
 		let rows = content.items.enumerated().map { i, item -> [String: Any] in
 			switch item {
 			case .header(_, let title): return ["kind": "header", "title": title]
-			case .nothing: return ["kind": "nothing"]
+			case .nothing, .draft: return ["kind": "nothing"]
 			case .dueProject(let d): return ["kind": "project", "path": d.project.path, "count": d.project.openTasks ?? 0, "late": d.late]
 			case .row(let r):
 				// From the cell itself, so it is what a person would see.

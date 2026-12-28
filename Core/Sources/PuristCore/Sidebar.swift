@@ -8,6 +8,8 @@ public struct SidebarItem: Hashable, Sendable, Identifiable {
 		case favorite(Route)
 		case heading(String)
 		case area(String?)
+		/// A project being named.
+		case draft
 
 		/// For remembering what is folded away.
 		public var saved: String {
@@ -16,6 +18,7 @@ public struct SidebarItem: Hashable, Sendable, Identifiable {
 			case .favorite(let r): "favorite:\(r)"
 			case .heading(let h): "heading:\(h)"
 			case .area(let a): "area:\(a ?? "")"
+			case .draft: "draft"
 			}
 		}
 	}
@@ -29,6 +32,9 @@ public struct SidebarItem: Hashable, Sendable, Identifiable {
 	public var project: ProjectRow?
 	public var help: String?
 	public var children: [SidebarItem] = []
+
+	/// A project being named.
+	public static let draft = SidebarItem(id: .draft, title: "")
 
 	public var route: Route? {
 		switch id {

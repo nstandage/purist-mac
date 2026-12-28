@@ -93,6 +93,22 @@ final class TaskCell: NSTableCellView {
 	private let notes = LinkLabel()
 	private let stack = NSStackView()
 	private var indent: NSLayoutConstraint!
+	private(set) var editor: InlineField?
+
+	/// Puts a field in place of the title.
+	func edit(_ field: InlineField) {
+		stopEditing()
+		editor = field
+		stack.insertArrangedSubview(field, at: 0)
+		field.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+		title.isHidden = true
+	}
+	func stopEditing() {
+		editor?.removeFromSuperview()
+		editor = nil
+		title.isHidden = false
+	}
+	override func prepareForReuse() { super.prepareForReuse(); stopEditing() }
 
 	override init(frame: NSRect) {
 		super.init(frame: frame)

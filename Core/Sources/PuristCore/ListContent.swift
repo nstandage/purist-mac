@@ -20,6 +20,9 @@ public struct ListRow: Hashable, Sendable {
 	public var crumb: String?
 	public var open: Bool
 	public var standing: Standing = .listed
+	public init(id: RowID, task: PuristTask, depth: Int, dimmed: Bool, source: String?, crumb: String?, open: Bool) {
+		self.id = id; self.task = task; self.depth = depth; self.dimmed = dimmed; self.source = source; self.crumb = crumb; self.open = open
+	}
 	public var canOpen: Bool { !task.kids.isEmpty || !task.notes.isEmpty }
 }
 
@@ -36,8 +39,40 @@ public enum ListItem: Hashable, Sendable {
 	case row(ListRow)
 	/// A named section with nothing in it.
 	case nothing(section: String)
+	/// A task being typed.
+	case draft(NewRow)
 
+	/// What stays the same about an item from one refresh to the next.
+	public enum ID: Hashable, Sendable { case header(String), dueProject(String, String), row(RowID), nothing(String), draft(UUID) }
+	public var id: ID {
+		switch self {
+		case .header(let s, _): .header(s)
+		case .dueProject(let d): .dueProject(d.section, d.project.path)
+		case .row(let r): .row(r.id)
+		case .nothing(let s): .nothing(s)
+		case .draft(let n): .draft(n.id)
+		}
+	}
+	/// The section it is in.
+	public var section: String {
+		switch self {
+		case .header(let s, _), .nothing(let s): s
+		case .dueProject(let d): d.section
+		case .row(let r): r.id.section
+		case .draft(let n): n.section
+		}
+	}
 	public var row: ListRow? { if case .row(let r) = self { return r }; return nil }
+}
+
+/// A task being typed in the list, before Purist has it.
+public struct NewRow: Hashable, Sendable {
+	public var id = UUID()
+	public var section: String
+	/// The tasks it will be under.
+	public var above: [TaskID]
+	public var depth: Int
+	public init(section: String, above: [TaskID], depth: Int) { self.section = section; self.above = above; self.depth = depth }
 }
 
 public struct ListContent: Hashable, Sendable {

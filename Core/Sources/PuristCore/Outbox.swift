@@ -18,11 +18,13 @@ public struct OutboxItem: Codable, Hashable, Sendable, Identifiable {
 	public var createdAt = Date()
 	/// Whether it may wait for Obsidian. Only quick adds and completions do.
 	public var waits: Bool
+	/// Holds something typed, so if it fails it is kept under Needs attention.
+	public var keep: Bool?
 	public var state = State.waiting
 	public var attempts = 0
 
-	public init(method: String, params: JSONValue, title: String, detail: String = "", waits: Bool) {
-		self.method = method; self.params = params; self.title = title; self.detail = detail; self.waits = waits
+	public init(method: String, params: JSONValue, title: String, detail: String = "", waits: Bool, keep: Bool = false) {
+		self.method = method; self.params = params; self.title = title; self.detail = detail; self.waits = waits; self.keep = keep
 	}
 	public var needsAttention: Bool { if case .attention = state { return true }; return false }
 	public var isUnknown: Bool { if case .attention(_, .some) = state { return true }; return false }
@@ -126,6 +128,13 @@ public final class Outbox {
 		try save()
 		run()
 	}
+	/// Takes back a change that has not been sent yet. False if it is too late.
+	public func withdraw(_ id: UUID) -> Bool {
+		guard let i = items.firstIndex(where: { $0.id == id }), items[i].state == .waiting else { return false }
+		let item = items.remove(at: i)
+		do { try save() } catch { items.insert(item, at: i); return false }
+		return true
+	}
 	public func dismiss(_ id: UUID) throws {
 		guard let i = items.firstIndex(where: { $0.id == id }), items[i].needsAttention else { return }
 		if case .attention(_, let old?) = items[i].state { bridge.spool.remove(old) }
@@ -219,7 +228,7 @@ public final class Outbox {
 			if update(id, { $0.state = .waiting }) { bridge.spool.remove(request) }
 		case .rejected(let error):
 			// Someone who is waiting is told now. Otherwise it is kept, with the reason.
-			if waiters[id] != nil, !item.waits {
+			if waiters[id] != nil, !item.waits, item.keep != true {
 				remove()
 				answer(.failure(.refused(error)))
 			} else {
@@ -235,6 +244,10 @@ public final class Outbox {
 					// It was being made when the app quit. It never happened, and the person should know.
 					if update(id, { $0.state = .attention(reason: "The app closed before this was sent. Nothing was changed.", unknown: nil) }) { bridge.spool.remove(request) }
 					tellAttention(id)
+				} else if item.keep == true {
+					if update(id, { $0.state = .attention(reason: why, unknown: nil) }) { bridge.spool.remove(request) }
+					tellAttention(id)
+					answer(.failure(.notSent(why)))
 				} else {
 					remove()
 					answer(.failure(.notSent(why)))
@@ -263,7 +276,8 @@ public final class Outbox {
 	private func dropUnwaiting(_ why: WriteFailure) {
 		let gone = items.filter { !$0.waits && $0.state == .waiting }
 		guard !gone.isEmpty else { return }
-		items.removeAll { i in gone.contains { $0.id == i.id } }
+		items.removeAll { i in i.keep != true && gone.contains { $0.id == i.id } }
+		for item in gone where item.keep == true { update(item.id) { $0.state = .attention(reason: why.localizedDescription, unknown: nil) }; tellAttention(item.id) }
 		try? save()
 		for item in gone { waiters.removeValue(forKey: item.id)?.resume(returning: .failure(why)) }
 	}

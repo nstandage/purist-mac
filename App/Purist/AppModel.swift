@@ -11,6 +11,10 @@ final class AppModel {
 	let store: Store
 	let outbox: Outbox
 	let attention = Attention()
+	let journal: Journal
+	let actions: Actions
+	let projects: Projects
+	let menuBar = MenuBar()
 	private(set) var panel: QuickAddPanel!
 	private var lastLaunch = Date.distantPast
 	private var timer: Timer?
@@ -27,12 +31,23 @@ final class AppModel {
 		}
 		store = Store(bridge: bridge, cache: SnapshotCache(file: AppConfig.folder.appendingPathComponent("snapshot.json")))
 		outbox = Outbox(bridge: bridge, file: AppConfig.folder.appendingPathComponent("outbox.json"))
+		journal = Journal(file: AppConfig.folder.appendingPathComponent("typing.json"))
+		actions = Actions(store: store, outbox: outbox)
+		projects = Projects(actions: actions, store: store)
 		outbox.allowed = { [preferences] in preferences.allowChanges }
 		outbox.ready = { [weak self] in await self?.readyToSend() }
 		outbox.onChange = { [weak self] in self?.attention.refresh() }
-		outbox.onAttention = { [weak self] in self?.attention.notify($0) }
-		outbox.onFinished = { [weak self] _, _ in self?.store.refreshSoon() }
+		outbox.onAttention = { [weak self] in self?.actions.queueStuck($0); self?.attention.notify($0) }
+		outbox.onFinished = { [weak self] in self?.actions.queueFinished($0, $1) }
+		actions.onProblem = { Alerts.show($0, $1) }
+		actions.onMessage = { [weak self] text in self?.window?.flash(text) }
+		actions.onTouched = { [weak self] ids in self?.windows.forEach { $0.touch(ids) } }
+		projects.onRenamed = { [weak self] old, new in self?.windows.forEach { $0.renamed(old, new) } }
 	}
+
+	var windows: [MainWindowController] { (NSApp.delegate as? AppDelegate)?.windows ?? [] }
+	/// The window in front.
+	var window: MainWindowController? { NSApp.mainWindow?.windowController as? MainWindowController ?? windows.last }
 
 	/// Asks Purist whether it can take changes now. Returns why not, or nil.
 	func problem() async -> String? {
@@ -59,18 +74,23 @@ final class AppModel {
 	/// Makes the panel ahead of time, so the shortcut only has to show it.
 	func preparePanel() {
 		panel = QuickAddPanel(file: DraftFile(folder: AppConfig.folder), alreadySent: Set(outbox.items.map(\.id)))
+		journal.adopt(into: outbox)
+		actions.showQueued()
 		attention.refresh()
 	}
 	/// Why the quick-add shortcut can't be used, or nil.
 	@discardableResult
 	func registerShortcuts() -> String? {
-		HotKeys.shared.set(1, preferences.quickAddShortcut) { [weak self] in self?.panel.open() }
+		let first = HotKeys.shared.set(1, preferences.quickAddShortcut) { [weak self] in self?.panel.open() }
+		return first ?? HotKeys.shared.set(2, preferences.windowShortcut) { (NSApp.delegate as? AppDelegate)?.bringForward() }
 	}
+	func releaseShortcuts() { for id in [1, 2] as [UInt32] { HotKeys.shared.set(id, nil) {} } }
 
 	func start() {
 		preparePanel()
 		attention.start()
-		registerShortcuts()
+		if let why = registerShortcuts() { DispatchQueue.main.async { self.window?.flash("A shortcut could not be set. \(why)") } }
+		menuBar.refresh()
 		// Settles what was being sent when the app last quit, then sends the rest.
 		outbox.run()
 		store.refreshSoon()
@@ -115,7 +135,10 @@ final class AppModel {
 
 @MainActor
 enum Alerts {
+	/// Tests answer here instead of a person.
+	static var answer: ((String, String) -> Bool)?
 	static func show(_ title: String, _ text: String) {
+		if let answer { _ = answer(title, text); return }
 		let alert = NSAlert()
 		alert.messageText = title
 		alert.informativeText = text
@@ -123,6 +146,7 @@ enum Alerts {
 	}
 	/// Asks a yes or no question. Return confirms and Esc cancels.
 	static func confirm(_ title: String, _ text: String, button: String, destructive: Bool = false, then: @escaping () -> Void) {
+		if let answer { if answer(title, text) { then() }; return }
 		let alert = NSAlert()
 		alert.messageText = title
 		alert.informativeText = text

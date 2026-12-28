@@ -3,7 +3,7 @@ import PuristCore
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 	private(set) var windows: [MainWindowController] = []
 	private var settingsWindow: NSWindow?
 
@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		#if DEV
-		if DumpMode.runIfAsked() || PanelTest.runIfAsked() { return }
+		if DumpMode.runIfAsked() || PanelTest.runIfAsked() || WindowTest.runIfAsked() { return }
 		#endif
 		AppModel.shared.start()
 		openWindow()
@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		return true
 	}
 
-	private func make() -> MainWindowController {
+	func make() -> MainWindowController {
 		let c = MainWindowController()
 		c.onClose = { [weak self] closed in self?.windows.removeAll { $0 === closed } }
 		windows.append(c)
@@ -50,6 +50,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 			settingsWindow = w
 		}
 		settingsWindow?.makeKeyAndOrderFront(nil)
+		NSApp.activate()
+	}
+	@objc func runCommand(_ item: NSMenuItem) {
+		guard let c = (item.representedObject as? String).flatMap(Command.init), let window = AppModel.shared.window else { return }
+		window.window?.makeKeyAndOrderFront(nil)
+		window.run(c)
+	}
+	@objc func undoChange(_ sender: Any?) {
+		if NSApp.keyWindow?.firstResponder is NSText { NSApp.sendAction(Selector(("undo:")), to: nil, from: sender) } else { AppModel.shared.actions.undo() }
+	}
+	func validateMenuItem(_ item: NSMenuItem) -> Bool {
+		if item.action == #selector(undoChange) {
+			let typing = NSApp.keyWindow?.firstResponder is NSText
+			item.title = typing ? "Undo" : AppModel.shared.actions.undoSteps.last.map { "Undo \($0.label)" } ?? "Undo"
+			return typing || !AppModel.shared.actions.undoSteps.isEmpty
+		}
+		guard item.action == #selector(runCommand), let c = (item.representedObject as? String).flatMap(Command.init) else { return true }
+		return AppModel.shared.window?.canRun(c) ?? false
+	}
+	/// Shows the main window, from any app.
+	@objc func bringForward() {
+		if let w = windows.last?.window { w.makeKeyAndOrderFront(nil) } else { openWindow() }
 		NSApp.activate()
 	}
 	@objc func quickAdd() { AppModel.shared.panel.open() }

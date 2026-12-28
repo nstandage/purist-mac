@@ -38,6 +38,45 @@ public final class Store {
 		}
 	}
 
+	/// Tasks finished here, which lists keep showing until they are cleaned up.
+	public private(set) var closed: [TaskID: ClosedRow] = [:]
+	/// Goes up with every change that has been made, so a snapshot read before it is not shown.
+	private var writes = 0
+	private var writesRead = 0
+	/// A change has been made that the snapshot does not show yet, so its lines may have moved.
+	public var isStale: Bool { writes != writesRead }
+
+	/// Marks tasks, and the open ones under them, as finished. Shown at once; `reopen` takes it back.
+	public func close(_ ids: [TaskID], as standing: ListRow.Standing) {
+		guard let snapshot else { return }
+		func add(_ id: TaskID, root: TaskID) {
+			guard closed[id] == nil, let key = tracker.key(id), let task = snapshot.tasks[key] else { return }
+			let kids = task.kids.compactMap(tracker.id)
+			closed[id] = ClosedRow(task: task, standing: standing, root: root, kids: kids)
+			for k in kids { add(k, root: root) }
+		}
+		for id in ids { add(id, root: id) }
+		tell(Change(snapshot: true))
+	}
+	/// Purist has made the change. `with` is what it wants back to reopen the task.
+	public func didClose(_ id: TaskID, with closing: JSONValue?) {
+		closed[id]?.closing = closing
+		closed[id]?.isDone = true
+		tracker.release(Set(closed.filter { $0.value.root == id }.keys))
+	}
+	/// It was refused, or has been undone. Tasks Purist had finished show as open at once, and are followed again from the next snapshot.
+	public func reopen(_ ids: [TaskID]) {
+		let roots = Set(ids)
+		let back = closed.filter { roots.contains($0.value.root) }
+		tracker.expectBack(back.filter { closed[$0.value.root]?.isDone == true }.mapValues(\.task))
+		for (id, row) in back { if closed[row.root]?.isDone == true { closed[id]?.standing = .listed; reopening.insert(id) } }
+		for id in back.keys where !reopening.contains(id) { closed[id] = nil }
+		tell(Change(snapshot: true))
+	}
+	private var reopening: Set<TaskID> = []
+	/// Call when a change has gone through.
+	public func didWrite() { writes += 1; refreshSoon() }
+
 	/// The lists were worked out on another day, so "Today" and the rest are wrong.
 	public func isOutOfDate(today: String = Day.today()) -> Bool { snapshot.map { $0.today != today } ?? false }
 
@@ -79,6 +118,7 @@ public final class Store {
 	}
 
 	private func readOnce() async {
+		let before = writes
 		let outcome = await bridge.read("snapshot")
 		switch outcome {
 		case .finished(let result):
@@ -87,13 +127,19 @@ public final class Store {
 				setReach(.problem("This version of Purist does not have what the app needs. Update the plugin."))
 				return
 			}
-			let changed = new != snapshot
+			// Read before the latest change. Read again rather than show the old state for a moment.
+			guard before == writes else { readAgain = true; return }
+			writesRead = before
+			let changed = new != snapshot || !tracker.isUpToDate(with: new.tasks)
 			let now = Date()
 			if changed {
 				tracker.update(to: new.tasks, known: known)
 				snapshot = new
 			}
 			known = [:]
+			let reopened = !reopening.isEmpty
+			for id in reopening { closed[id] = nil }
+			reopening = []
 			// Saved now and then even when nothing changed, so the time it shows is about right.
 			if changed || readAt.map({ now.timeIntervalSince($0) > 25 }) ?? true {
 				let saved = SnapshotCache.Saved(readAt: now, vault: bridge.instance.vault, snapshot: new)
@@ -102,7 +148,7 @@ public final class Store {
 			}
 			readAt = now
 			reach = .ok
-			tell(Change(snapshot: changed))
+			tell(Change(snapshot: changed || reopened))
 		case .rejected(let error): setReach(.problem(error.message))
 		case .neverRan(let why), .unknown(let why): setReach(.problem(why))
 		}

@@ -2,6 +2,13 @@ import AppKit
 
 @MainActor
 enum MainMenu {
+	/// A menu item for something with a shortcut. The window handles the key itself, so here it is only shown.
+	static func item(_ c: Command, _ title: String? = nil) -> NSMenuItem {
+		let i = NSMenuItem(title: title ?? c.title, action: #selector(AppDelegate.runCommand(_:)), keyEquivalent: "")
+		i.representedObject = c.rawValue
+		if let s = AppModel.shared.preferences.shortcuts(c).first { i.badge = NSMenuItemBadge(string: s.label) }
+		return i
+	}
 	static func make() -> NSMenu {
 		let main = NSMenu()
 		func menu(_ title: String, _ items: [NSMenuItem]) {
@@ -29,16 +36,21 @@ enum MainMenu {
 			item("Show All", #selector(NSApplication.unhideAllApplications(_:))), .separator(), item("Quit \(name)", #selector(NSApplication.terminate(_:)), "q"),
 		])
 		menu("File", [
-			item("Quick Add…", #selector(AppDelegate.quickAdd), "n"),
+			item("Quick Add…", #selector(AppDelegate.quickAdd)), Self.item(.newTask),
 			item("New Window", #selector(AppDelegate.openWindow), "n", [.command, .option]), item("New Tab", #selector(AppDelegate.newWindowForTab(_:)), "t"), .separator(),
 			item("Refresh", #selector(AppDelegate.refresh), "r"), .separator(), item("Close", #selector(NSWindow.performClose(_:)), "w"),
 		])
 		menu("Edit", [
-			item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "z", [.command, .shift]), .separator(),
+			item("Undo", #selector(AppDelegate.undoChange(_:)), "z"), item("Redo", Selector(("redo:")), "z", [.command, .shift]), .separator(),
 			item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"), item("Paste", #selector(NSText.paste(_:)), "v"),
 			item("Select All", #selector(NSText.selectAll(_:)), "a"),
 		])
-		menu("View", [item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]), item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
+		menu("Task", [
+			Self.item(.complete), Self.item(.cancel), .separator(), Self.item(.editTitle), Self.item(.editNote), Self.item(.flag), Self.item(.priority), Self.item(.due), Self.item(.start), Self.item(.scheduled), Self.item(.recurrence),
+			.separator(), Self.item(.move), Self.item(.goToProject), Self.item(.openInObsidian), .separator(), Self.item(.processInbox), .separator(), Self.item(.delete),
+		])
+		menu("Go", [Self.item(.inbox), Self.item(.upcoming), .separator(), Self.item(.jump), Self.item(.search)])
+		menu("View", [Self.item(.cleanUp), Self.item(.inspector), .separator(), item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]), item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
 		menu("Window", [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), item("Zoom", #selector(NSWindow.performZoom(_:))), .separator(), item("Needs Attention", #selector(AppDelegate.showAttention))])
 		menu("Help", [])
 		return main

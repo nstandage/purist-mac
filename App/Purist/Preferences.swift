@@ -34,6 +34,33 @@ final class Preferences: ObservableObject {
 		}
 		set { objectWillChange.send(); defaults.set(try? JSONEncoder().encode(newValue), forKey: "quickAddShortcut") }
 	}
+	/// Shortcuts that differ from the standard ones, by command.
+	var keys: [String: [Shortcut]] {
+		get { defaults.data(forKey: "keys").flatMap { try? JSONDecoder().decode([String: [Shortcut]].self, from: $0) } ?? [:] }
+		set { objectWillChange.send(); defaults.set(try? JSONEncoder().encode(newValue), forKey: "keys") }
+	}
+	/// Nil means Purist's active status.
+	var newProjectStatus: String? {
+		get { defaults.string(forKey: "newProjectStatus") }
+		set { objectWillChange.send(); defaults.set(newValue, forKey: "newProjectStatus") }
+	}
+	var newProjectSequential: Bool {
+		get { bool("newProjectSequential", true) }
+		set { objectWillChange.send(); defaults.set(newValue, forKey: "newProjectSequential") }
+	}
+	/// Brings the main window forward from any app. None unless set.
+	var windowShortcut: Shortcut? {
+		get { defaults.data(forKey: "windowShortcut").flatMap { try? JSONDecoder().decode(Shortcut?.self, from: $0) } }
+		set { objectWillChange.send(); defaults.set(try? JSONEncoder().encode(newValue), forKey: "windowShortcut") }
+	}
+	var menuBarItem: Bool {
+		get { bool("menuBarItem", false) }
+		set { objectWillChange.send(); defaults.set(newValue, forKey: "menuBarItem") }
+	}
+	var hidesInspector: Bool {
+		get { bool("hidesInspector", false) }
+		set { defaults.set(newValue, forKey: "hidesInspector") }
+	}
 	var foldedSidebar: Set<String> {
 		get { Set(defaults.stringArray(forKey: "foldedSidebar") ?? []) }
 		set { defaults.set(newValue.sorted(), forKey: "foldedSidebar") }

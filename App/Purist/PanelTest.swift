@@ -31,25 +31,33 @@ enum PanelTest {
 		return true
 	}
 
-	private static func say(_ value: [String: Any]) {
+	static func say(_ value: [String: Any]) {
 		FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: value, options: .sortedKeys) + Data("\n".utf8))
+	}
+
+	static func type(_ text: String, in w: NSWindow) {
+		if let editor = w.firstResponder as? NSTextView { for c in text { editor.insertText(String(c), replacementRange: editor.selectedRange()) } }
+	}
+	/// Sends a key such as "cmd+shift+l" the way AppKit would.
+	static func send(_ name: String, to w: NSWindow) {
+		let codes = ["return": kVK_Return, "tab": kVK_Tab, "esc": kVK_Escape, "up": kVK_UpArrow, "down": kVK_DownArrow, "l": kVK_ANSI_L, "z": kVK_ANSI_Z, "space": kVK_Space, "delete": kVK_Delete, "left": kVK_LeftArrow, "right": kVK_RightArrow, "k": kVK_ANSI_K, "n": kVK_ANSI_N, "o": kVK_ANSI_O, "slash": kVK_ANSI_Slash, "a": kVK_ANSI_A, "c": kVK_ANSI_C, "d": kVK_ANSI_D, "e": kVK_ANSI_E, "f": kVK_ANSI_F, "m": kVK_ANSI_M, "r": kVK_ANSI_R, "s": kVK_ANSI_S, "x": kVK_ANSI_X, "p": kVK_ANSI_P, "1": kVK_ANSI_1, "2": kVK_ANSI_2]
+		let chars = ["return": "\r", "tab": "\t", "esc": "\u{1b}", "up": "\u{F700}", "down": "\u{F701}", "space": " ", "delete": "\u{7f}", "left": "\u{F702}", "right": "\u{F703}", "slash": "/"]
+		var parts = name.split(separator: "+").map(String.init)
+		let key = parts.removeLast()
+		var mods: NSEvent.ModifierFlags = []
+		for p in parts { mods.insert(["cmd": .command, "shift": .shift, "alt": .option][p]!) }
+		let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil,
+			characters: chars[key] ?? key, charactersIgnoringModifiers: chars[key] ?? key, isARepeat: false, keyCode: UInt16(codes[key]!))!
+		if mods.contains(.command) { _ = w.performKeyEquivalent(with: e) } else { w.sendEvent(e) }
 	}
 
 	private static func run(_ step: [String], _ panel: QuickAddPanel) async {
 		let w = panel.window
 		switch step[0] {
 		case "type":
-			if let editor = w.firstResponder as? NSTextView { for c in step[1] { editor.insertText(String(c), replacementRange: editor.selectedRange()) } }
+			type(step[1], in: w)
 		case "key":
-			let codes = ["return": kVK_Return, "tab": kVK_Tab, "esc": kVK_Escape, "up": kVK_UpArrow, "down": kVK_DownArrow, "l": kVK_ANSI_L, "z": kVK_ANSI_Z, "space": kVK_Space, "delete": kVK_Delete]
-			let chars = ["return": "\r", "tab": "\t", "esc": "\u{1b}", "up": "\u{F700}", "down": "\u{F701}", "space": " ", "delete": "\u{7f}"]
-			var parts = step[1].split(separator: "+").map(String.init)
-			let name = parts.removeLast()
-			var mods: NSEvent.ModifierFlags = []
-			for p in parts { mods.insert(["cmd": .command, "shift": .shift, "alt": .option][p]!) }
-			let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil,
-				characters: chars[name] ?? name, charactersIgnoringModifiers: chars[name] ?? name, isARepeat: false, keyCode: UInt16(codes[name]!))!
-			if mods.contains(.command) { _ = w.performKeyEquivalent(with: e) } else { w.sendEvent(e) }
+			send(step[1], to: w)
 		case "focus": w.makeFirstResponder(panel.text)
 		case "wait": try? await Task.sleep(nanoseconds: UInt64(Double(step[1])! * 1_000_000_000))
 		case "say":

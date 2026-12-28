@@ -9,10 +9,23 @@ public struct TaskTracker: Sendable {
 	public private(set) var ids: [String: TaskID] = [:]
 	private var tasks: [String: PuristTask] = [:]
 	private var next = 1
+	/// Tasks that are about to come back from an undo, as they were.
+	private var returning: [TaskID: PuristTask] = [:]
 
 	public init() {}
 
+	public func task(_ id: TaskID) -> PuristTask? { ids.first { $0.value == id }.flatMap { tasks[$0.key] } }
+
+	func isUpToDate(with new: [String: PuristTask]) -> Bool { returning.isEmpty && ids.count == new.count }
+	/// Stops following tasks that were finished here, so a repeating task's next occurrence is not taken for the finished one.
+	public mutating func release(_ gone: Set<TaskID>) {
+		for (key, id) in ids where gone.contains(id) { ids[key] = nil; tasks[key] = nil }
+	}
+	/// These are open again: the same lines, wherever they are now.
+	public mutating func expectBack(_ back: [TaskID: PuristTask]) { returning.merge(back) { $1 } }
+
 	public func id(_ key: String) -> TaskID? { ids[key] }
+	public func key(_ id: TaskID) -> String? { ids.first { $0.value == id }?.key }
 
 	/// `known` maps old keys to new ones where a write has said what became of a task.
 	public mutating func update(to new: [String: PuristTask], known: [String: String] = [:]) {
@@ -24,6 +37,11 @@ public struct TaskTracker: Sendable {
 			used.insert(old)
 		}
 		for (old, now) in known where new[now] != nil { take(old, now) }
+		for (id, was) in returning.sorted(by: { $0.key < $1.key }) where !ids.values.contains(id) {
+			// Not a line that is already followed as another task.
+			let same = new.values.filter { $0.ref.path == was.ref.path && $0.ref.raw == was.ref.raw && result[$0.key] == nil && (ids[$0.key] == nil || tasks[$0.key]?.ref.raw != was.ref.raw) }
+			if let now = same.min(by: { abs($0.ref.line - was.ref.line) < abs($1.ref.line - was.ref.line) }) { result[now.key] = id; returning[id] = nil }
+		}
 
 		let before = Dictionary(grouping: tasks.values.filter { !used.contains($0.key) }, by: \.ref.path)
 		let after = Dictionary(grouping: new.values.filter { result[$0.key] == nil }, by: \.ref.path)

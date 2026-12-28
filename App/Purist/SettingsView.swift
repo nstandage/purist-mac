@@ -7,6 +7,13 @@ struct SettingsView: View {
 	private var model: AppModel { .shared }
 
 	var body: some View {
+		TabView {
+			general.tabItem { Label("General", systemImage: "gearshape") }
+			KeysView(preferences: preferences).tabItem { Label("Shortcuts", systemImage: "keyboard") }
+		}
+		.frame(width: 600, height: 580)
+	}
+	private var general: some View {
 		Form {
 			Section("Vault") {
 				LabeledContent("Folder") {
@@ -17,7 +24,7 @@ struct SettingsView: View {
 				Toggle("Allow changes to this vault", isOn: Binding(get: { preferences.allowChanges }, set: { preferences.allowChanges = $0; model.outbox.run() }))
 			}
 			Section("Quick add") {
-				LabeledContent("Shortcut") { ShortcutField(preferences: preferences) }
+				LabeledContent("Shortcut") { global(\.quickAddShortcut) }
 				Toggle("Offer someday projects", isOn: Binding(get: { preferences.offerSomeday }, set: { preferences.offerSomeday = $0 }))
 				LabeledContent("Lists") {
 					VStack(alignment: .trailing) {
@@ -31,6 +38,17 @@ struct SettingsView: View {
 					}
 				}
 			}
+			Section("New projects") {
+				Picker("Status", selection: Binding(get: { preferences.newProjectStatus ?? model.store.snapshot?.settings.activeStatus ?? "" }, set: { preferences.newProjectStatus = $0 })) {
+					ForEach(statuses, id: \.self) { Text($0).tag($0) }
+				}
+				Toggle("Sequential", isOn: Binding(get: { preferences.newProjectSequential }, set: { preferences.newProjectSequential = $0 }))
+			}
+			Section("App") {
+				Toggle("Open at login", isOn: Binding(get: { LoginItem.isOn }, set: { LoginItem.set($0); preferences.objectWillChange.send() }))
+				Toggle("Show in the menu bar", isOn: Binding(get: { preferences.menuBarItem }, set: { preferences.menuBarItem = $0; model.menuBar.refresh() }))
+				LabeledContent("Open the main window") { global(\.windowShortcut) }
+			}
 			if let s = model.store.snapshot?.settings {
 				Section("From Purist (change these in Purist’s settings in Obsidian)") {
 					LabeledContent("Projects folder", value: s.projectsFolder)
@@ -42,8 +60,19 @@ struct SettingsView: View {
 			}
 		}
 		.formStyle(.grouped)
-		.frame(width: 560, height: 560)
 	}
+
+	/// A shortcut that works in every app. The old one comes back if the new one can't be used.
+	private func global(_ path: ReferenceWritableKeyPath<Preferences, Shortcut?>) -> some View {
+		KeyRecorder(label: preferences[keyPath: path]?.label, listening: { $0 ? model.releaseShortcuts() : { _ = model.registerShortcuts() }() }) { new in
+			if let new, !new.isGlobal { return "Use ⌘, ⌥ or ⌃ as well." }
+			let old = preferences[keyPath: path]
+			preferences[keyPath: path] = new
+			if let why = model.registerShortcuts() { preferences[keyPath: path] = old; return why }
+			return nil
+		}
+	}
+	private var statuses: [String] { model.store.snapshot?.projectOptions.statuses ?? [] }
 
 	private var connection: String {
 		switch model.store.reach {
@@ -74,37 +103,75 @@ struct SettingsView: View {
 }
 
 /// Click, then press the keys. Esc keeps the old one and ⌫ clears it.
-struct ShortcutField: View {
-	@ObservedObject var preferences: Preferences
+struct KeyRecorder: View {
+	var label: String?
+	/// Before listening and after, so global shortcuts can be let go meanwhile.
+	var listening: (Bool) -> Void = { _ in }
+	/// Why the keys can't be used, or nil once they are set.
+	var set: (Shortcut?) -> String?
 	@State private var monitor: Any?
 	@State private var problem: String?
 
 	var body: some View {
 		VStack(alignment: .trailing) {
-			Button(monitor != nil ? "Press the keys…" : preferences.quickAddShortcut?.label ?? "None") { monitor == nil ? listen() : stop() }
+			Button(monitor != nil ? "Press the keys…" : label ?? "None") { monitor == nil ? listen() : stop() }
 			if let problem { Text(problem).font(.callout).foregroundStyle(.red) }
 		}.onDisappear(perform: stop)
 	}
 	private func listen() {
 		problem = nil
-		// So the current one can be pressed without opening the panel.
-		HotKeys.shared.set(1, nil) {}
+		listening(true)
 		monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
 			let new = Shortcut(event)
-			if new.flags.isEmpty, event.keyCode == 53 { stop() }
-			else if new.flags.isEmpty, event.keyCode == 51 { preferences.quickAddShortcut = nil; stop() }
-			else if new.isGlobal {
-				let old = preferences.quickAddShortcut
-				preferences.quickAddShortcut = new
-				stop()
-				if let why = AppModel.shared.registerShortcuts() { preferences.quickAddShortcut = old; stop(); problem = why }
-			} else { problem = "Use ⌘, ⌥ or ⌃ as well." }
+			if new.flags.isEmpty, event.keyCode == 53 { stop(); return nil }
+			let why = set(new.flags.isEmpty && event.keyCode == 51 ? nil : new)
+			stop()
+			problem = why
 			return nil
 		}
 	}
 	private func stop() {
-		if let monitor { NSEvent.removeMonitor(monitor) }
-		monitor = nil
-		AppModel.shared.registerShortcuts()
+		guard let monitor else { return }
+		NSEvent.removeMonitor(monitor)
+		self.monitor = nil
+		listening(false)
+	}
+}
+
+/// The shortcuts of the main window, each with up to two keys.
+struct KeysView: View {
+	@ObservedObject var preferences: Preferences
+	var body: some View {
+		let conflicts = preferences.conflicts
+		Form {
+			if !conflicts.isEmpty {
+				Section { ForEach(Array(conflicts.keys), id: \.self) { s in
+					Text("\(s.label) is used for \(conflicts[s]!.map { "“\($0.title)”" }.joined(separator: " and ")). Only the first works.").foregroundStyle(.red)
+				} }
+			}
+			Section {
+				ForEach(Command.allCases, id: \.self) { c in
+					let now = preferences.shortcuts(c)
+					LabeledContent(c.title) {
+						HStack(alignment: .top) {
+							ForEach(0..<max(1, min(2, now.count + 1)), id: \.self) { i in
+								KeyRecorder(label: i < now.count ? now[i].label : "Add") { new in
+									var all = now
+									if let new { if i < all.count { all[i] = new } else { all.append(new) } } else if i < all.count { all.remove(at: i) }
+									preferences.keys[c.rawValue] = all == c.standard ? nil : all
+									return nil
+								}
+							}
+						}
+					}
+				}
+			} footer: {
+				HStack {
+					Text("↑ ↓ and ⇧↑ ⇧↓ always move and extend the selection. ⌫ while recording clears a key. Single keys act only when you are not typing.").foregroundStyle(.secondary)
+					Spacer()
+					Button("Restore All") { preferences.keys = [:] }.disabled(preferences.keys.isEmpty)
+				}
+			}
+		}.formStyle(.grouped)
 	}
 }

@@ -3,7 +3,7 @@ import AppKit
 /// The choices under a field. It never takes the keyboard: the field keeps it and passes the arrow keys on.
 @MainActor
 final class SuggestionList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-	struct Item { var title: String; var label: String; var dimmed: Bool; var pick: () -> Void }
+	struct Item { var title: String; var label: String; var dimmed: Bool; var pick: @MainActor () -> Void }
 	private let window: NSPanel
 	private let table = NSTableView()
 	private(set) var items: [Item] = []
@@ -83,8 +83,8 @@ final class SuggestionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 	@objc private func clicked() { pick() }
 
 	func numberOfRows(in tableView: NSTableView) -> Int { items.count }
-	func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-		let item = items[row]
+	func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? { Self.view(items[row]) }
+	static func view(_ item: Item) -> NSView {
 		let title = NSTextField(labelWithString: item.title), label = NSTextField(labelWithString: item.label)
 		title.lineBreakMode = .byTruncatingTail
 		title.textColor = item.dimmed ? .secondaryLabelColor : .labelColor

@@ -8,13 +8,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 	private let banner = Banner()
 	private(set) var route: Route = .inbox
 	private var open = OpenState()
+	let inspector = Inspector()
+	/// Tasks changed here since the last clean-up.
+	private var touched: Set<TaskID> = []
+	private var current: ListContent?
+	private var flashing: Task<Void, Never>?
 	private var observer: UUID?
 	private var store: Store { AppModel.shared.store }
 	/// Called when the window has closed, so the app can let go of it.
 	var onClose: ((MainWindowController) -> Void)?
 
 	init() {
-		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+		let window = MainWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
 		window.minSize = NSSize(width: 620, height: 380)
 		window.tabbingIdentifier = "main"
 		window.isReleasedWhenClosed = false
@@ -22,13 +27,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		window.delegate = self
 
 		let content = NSViewController()
-		let stack = NSStackView(views: [banner, list.view])
+		let stack = NSStackView(views: [banner, list.view, inspector.view])
 		stack.orientation = .vertical
 		stack.spacing = 0
 		stack.alignment = .leading
 		for v in stack.arrangedSubviews { v.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
 		content.view = stack
 		content.addChild(list)
+		content.addChild(inspector)
+		inspector.view.isHidden = AppModel.shared.preferences.hidesInspector
 		let split = NSSplitViewController()
 		let side = NSSplitViewItem(sidebarWithViewController: sidebar)
 		side.minimumThickness = 180
@@ -50,6 +57,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		list.onGo = { [weak self] in self?.go($0) }
 		list.onToggleOpen = { [weak self] in self?.toggleOpen($0) }
 		list.onToggleProject = { [weak self] in self?.toggleProject($0) }
+		list.onSelect = { [weak self] in self?.inspect() }
+		list.onToggleDone = { [weak self] in self?.toggleDone([$0.task]) }
+		list.onEditTitle = { AppModel.shared.actions.edit([$0], TaskChanges(text: $1)) }
+		list.onDraft = { [weak self] in self?.finishDraft($0, $1) }
+		list.onDrop = { [weak self] ids, spot in
+			self?.touched.subtract(ids)
+			AppModel.shared.actions.move(ids, to: spot, stay: false)
+		}
+		list.makeMenu = { [weak self] in self?.menuForTasks() }
+		inspector.onGo = { [weak self] in self?.go($0) }
+		inspector.onMove = { [weak self] in self?.chooseProject() }
+		inspector.onLeave = { [weak self] in self?.focusList() }
+		inspector.onChooseParent = { [weak self] path in
+			Palette.shared.open(over: self?.window, "Parent project…") { typed in
+				(typed.isEmpty ? [.init(title: "None", label: "", dimmed: false) { AppModel.shared.projects.update(path, ["parent": .null]) }] : [])
+					+ MainWindowController.projects(typed, inbox: false, except: [path]) { d in if case .project(let to, _) = d { AppModel.shared.projects.update(path, ["parent": .string(to)]) } }
+			}
+		}
+		window.onKey = { [weak self] in self?.key($0) ?? false }
 		observer = store.observe { [weak self] _ in self?.refresh() }
 		refresh()
 	}
@@ -63,6 +89,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 	func go(_ route: Route) {
 		guard route != self.route else { return }
 		self.route = route
+		touched = []
+		current = nil
 		refresh()
 	}
 
@@ -74,6 +102,114 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		if open.projects.remove(path) == nil { open.projects.insert(path) }
 		refresh()
 	}
+	func openTask(_ id: TaskID) { if open.tasks.insert(id).inserted { refresh() } }
+
+	/// These changed, so their rows stay where they are.
+	func touch(_ ids: [TaskID]) { touched.formUnion(ids); refresh() }
+	/// Takes away rows that no longer belong.
+	func cleanUp() {
+		touched = []
+		current = nil
+		let selected = list.selection
+		refresh()
+		list.select(selected, scroll: false)
+	}
+	func renamed(_ old: String, _ new: String) {
+		if open.projects.remove(old) != nil { open.projects.insert(new) }
+		if route == .project(old) { go(.project(new)) }
+	}
+
+	var inspectorHidden: Bool {
+		get { inspector.view.isHidden }
+		set {
+			if newValue, inspector.focused != nil { focusList() }
+			inspector.view.isHidden = newValue
+			AppModel.shared.preferences.hidesInspector = newValue
+			inspect()
+		}
+	}
+	private func inspect() {
+		guard !inspectorHidden else { return }
+		let ids = selectedTasks
+		if !ids.isEmpty { inspector.show(.tasks(ids)) } else if case .project(let path) = route { inspector.show(.project(path)) } else { inspector.show(.nothing) }
+	}
+
+	/// Says something for a few seconds.
+	func flash(_ text: String) {
+		flashing?.cancel()
+		banner.show(text)
+		flashing = Task { [weak self] in
+			try? await Task.sleep(nanoseconds: 8_000_000_000)
+			guard !Task.isCancelled else { return }
+			self?.flashing = nil
+			self?.showBanner()
+		}
+	}
+
+	// MARK: New tasks
+
+	/// Where the task being typed will go.
+	private var draftSpot = Spot.inbox
+
+	/// Opens a row to type a task in, beside the selected one.
+	func newTask(above: Bool) {
+		if let why = AppModel.shared.actions.offline {
+			return Alerts.show("Not while Obsidian can’t be reached", "\(why) Use quick add: it keeps the task until it can be sent.")
+		}
+		guard var now = current, let s = store.snapshot else { return }
+		let rows = list.selectedRows.filter { store.closed[$0.id.task] == nil }
+		let new: NewRow, at: Int
+		if let r = above ? rows.first : rows.last, let i = now.items.firstIndex(where: { $0.row?.id == r.id }) {
+			new = NewRow(section: r.id.section, above: Array(r.id.chain.dropLast()), depth: r.depth)
+			var end = i + 1
+			while end < now.items.count, let n = now.items[end].row, n.id.section == r.id.section, n.id.chain.starts(with: r.id.chain) { end += 1 }
+			at = above ? i : end
+			draftSpot = above ? .before(r.id.task) : .after(r.id.task)
+		} else {
+			// Nothing selected: this project, or the Inbox.
+			var section = now.items.last?.section ?? "new", end = now.items.count
+			if case .project(let path) = route {
+				draftSpot = .project(path)
+				if let last = now.items.lastIndex(where: { $0.row?.task.ref.path == path }) { section = now.items[last].section; end = last + 1 }
+			} else {
+				draftSpot = .inbox
+				if route != .inbox { section = "new" }
+			}
+			_ = s
+			new = NewRow(section: section, above: [], depth: 0)
+			at = end
+		}
+		now.items.removeAll { if case .draft = $0 { return true }; return false }
+		now.items.insert(.draft(new), at: min(at, now.items.count))
+		current = now
+		list.show(now, today: s.today)
+		list.focusDraft()
+	}
+	private func finishDraft(_ row: NewRow, _ text: String?) {
+		func drop() {
+			current?.items.removeAll { $0.id == .draft(row.id) }
+			AppModel.shared.journal.set("new", nil)
+			refresh()
+		}
+		let hadFocus = (window as? MainWindow)?.isTyping ?? false
+		let text = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+		if hadFocus || window?.firstResponder === window { focusList() }
+		guard !text.isEmpty else { return drop() }
+		AppModel.shared.actions.add(text, at: draftSpot) { [weak self] id in
+			guard let self else { return }
+			guard let id, let task = AppModel.shared.actions.task(id), let i = current?.items.firstIndex(where: { $0.id == .draft(row.id) }) else { return drop() }
+			AppModel.shared.journal.set("new", nil)
+			let made = RowID(section: row.section, chain: row.above + [id])
+			// In this place even if it doesn't belong in the view, until the next clean-up.
+			current?.items.removeAll { $0.row?.id.task == id }
+			let at = min(i, current?.items.firstIndex { $0.id == .draft(row.id) } ?? i)
+			current?.items[at] = .row(ListRow(id: made, task: task, depth: row.depth, dimmed: false, source: nil, crumb: nil, open: false))
+			touched.insert(id)
+			refresh()
+			list.select([made])
+		}
+	}
+
 	func openEverything() {
 		open.tasks = Set(store.tracker.ids.values)
 		open.projects = Set(store.snapshot?.projects.map(\.path) ?? [])
@@ -89,12 +225,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 			return
 		}
 		sidebar.show(snapshot.sidebar, route: route)
-		let content = snapshot.content(route, open: open, ids: store.tracker)
+		let content = ListState(snapshot: snapshot, ids: store.tracker, open: open, closed: store.closed, touched: touched).content(route, after: current)
+		current = content
 		list.show(content, today: snapshot.today)
 		window?.title = content.title
+		inspect()
 	}
 
 	private func showBanner() {
+		guard flashing == nil else { return }
 		let stuck = AppModel.shared.outbox.attention.count
 		if stuck > 0 { return banner.show("\(stuck == 1 ? "One change" : "\(stuck) changes") did not go through.", button: "Show…") { AppModel.shared.attention.show() } }
 		guard store.snapshot != nil else { return banner.show(nil) }
@@ -109,9 +248,37 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
 	// MARK: Toolbar
 
-	func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace] }
+	func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .newTask, .cleanUp, .inspector] }
 	func toolbarAllowedItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(t) }
-	func toolbar(_ t: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? { nil }
+	func toolbar(_ t: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+		func make(_ c: Command, _ symbol: String) -> NSToolbarItem {
+			let i = NSToolbarItem(itemIdentifier: id)
+			i.label = c.title
+			i.toolTip = "\(c.title)\(AppModel.shared.preferences.shortcuts(c).first.map { " (\($0.label))" } ?? "")"
+			i.image = Icons.symbol(symbol, c.title)
+			i.isBordered = true
+			i.target = self
+			i.action = #selector(toolbarPressed(_:))
+			return i
+		}
+		switch id {
+		case .newTask: return make(.newTask, "plus")
+		case .cleanUp: return make(.cleanUp, "sparkles")
+		case .inspector: return make(.inspector, "rectangle.bottomthird.inset.filled")
+		default: return nil
+		}
+	}
+	@objc private func toolbarPressed(_ item: NSToolbarItem) {
+		switch item.itemIdentifier {
+		case .newTask: run(.newTask)
+		case .cleanUp: run(.cleanUp)
+		default: run(.inspector)
+		}
+	}
+}
+
+extension NSToolbarItem.Identifier {
+	static let newTask = Self("newTask"), cleanUp = Self("cleanUp"), inspector = Self("inspector")
 }
 
 /// A line above the list that says what is wrong.

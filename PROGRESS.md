@@ -6,8 +6,10 @@
 | 1. Plugin API | **Done** |
 | 2. Transport and reading | **Done** |
 | 3. Quick add | **Done**, except a look at it in front |
-| 4. Task work | In progress |
-| 5-7 | Not started |
+| 4. Task work | **Done**, except a look at it in front |
+| 5. Projects | **Done**, except a look at it in front |
+| 6. Parity | In progress |
+| 7. Real vault | Waits for Nathan |
 
 ## Needs Nathan now
 
@@ -113,6 +115,29 @@ How it is put together:
 | Dates | Worked out when typed, so "tomorrow" does not move if the task waits past midnight |
 | Old tasks | One that has waited 29 days goes to Needs attention instead of being sent |
 
+## Stage 4 and 5 results (2026-12-28)
+
+Built and tested together, because the sidebar, inspector and undo are shared.
+
+`scripts/window-test.mjs --offline` drives a real main window with made-up key events, never shown, on its own notes in `test-vault`. 75 of 75 checks pass. Each looks at the notes on disk after an action, then presses ⌘Z and compares **every note in the vault byte for byte**.
+
+- **Tasks:** complete, reopen, cancel, delete, flag, all dates, repeat, title, note, move, drag, nest, new tasks above, below and beside subtasks, several at once, two quick changes in a row.
+- **Rows stay put:** finished, moved and edited tasks keep their row until ⌘K.
+- **Projects:** create beside or inside an area, rename with links, drag onto a project, an area or between siblings, due date.
+- **Offline:** lists can be read, a completion waits and lands once Obsidian is back, and other changes say why they can't be made.
+- 61 unit tests pass.
+
+**Not checked:** real mouse dragging (the test calls what a drop calls), menus, and how it looks and feels in front. Pop-ups were watched for in stage 1 for the same calls, not again here.
+
+| Part | Choice |
+|---|---|
+| ⌘N | New task, as the spec's key table says, so Quick Add in the File menu has no key of its own |
+| ↑ ↓ | The only main-window keys that can't be changed |
+| New project | Purist sorts it by name. It is not given an order number, because that would mean writing numbers into its siblings too |
+| Text that could not be saved | A title, note or new task that Purist refuses goes to Needs attention. So does anything half-typed when the app was cut off |
+| Unreadable date | The field keeps the keyboard until it is fixed or Esc is pressed |
+| Undo | One list for the whole app, quick adds included. The Edit menu names what is next |
+
 ## Tools
 
 | Script | Does |
@@ -127,6 +152,7 @@ How it is put together:
 | `scripts/configure-dev.sh` | Points "Purist Dev" at the test Obsidian. Without it the app makes no calls |
 | `scripts/compare-views.mjs` | Compares every view in the app with Purist's screen |
 | `scripts/quick-add-test.mjs` | Live quick-add test. `--with-obsidian-restarts` also quits and kills the test Obsidian |
+| `scripts/window-test.mjs` | Live main-window test. `--offline` also quits the test Obsidian |
 | `scripts/bridge-timing.mjs` | Times read-only calls with the window visible, covered, hidden and minimised. |
 
 The refusals were tried, except the wrong-vault-in-profile check and the already-running check. 
