@@ -137,3 +137,32 @@ import Testing
 		#expect(say(state(after, t).content(.upcoming, after: first)) == ["# Today", "e", "a", "draft", "c"])
 	}
 }
+
+@Suite struct ProcessTests {
+	@Test func subtasksFollowTheirParent() {
+		let all = [makeTask("I.md", 1, "a", kids: ["I.md:2", "I.md:3"]), makeTask("I.md", 2, "a1", parent: "I.md:1"), makeTask("I.md", 3, "a2", parent: "I.md:1"), makeTask("I.md", 4, "b")]
+		let s = makeSnapshot(tasks: all, inbox: [makeSection("", "", ["I.md:1", "I.md:4"])])
+		var t = TaskTracker(); t.update(to: s.tasks)
+		func names(_ skipped: [String] = [], _ gone: [String] = []) -> [String] {
+			ProcessQueue.tasks(s, t, skipped: Set(skipped.map { t.id($0)! }), gone: Set(gone.map { t.id($0)! })).map { s.tasks[t.key($0)!]!.text }
+		}
+		#expect(names() == ["a", "a1", "a2", "b"])
+		// Skipping a parent leaves what is under it for later. Moving it takes everything.
+		#expect(names(["I.md:1"]) == ["a1", "a2", "b"])
+		#expect(names([], ["I.md:1"]) == ["b"])
+	}
+	@Test func favoritesAreAddedMovedAndPlaced() {
+		var s = makeSnapshot(projects: [makeProject("A"), makeProject("B"), makeProject("C")])
+		func f(_ n: String) -> Favorite { .project(path: "P/\(n).md") }
+		s.favorites = s.favorites(placing: f("A"), at: nil)
+		s.favorites = s.favorites(placing: f("B"), at: nil)
+		s.favorites = s.favorites(placing: f("C"), at: 1)
+		#expect(s.favorites.map(\.name) == ["A", "C", "B"])
+		// Dropped below the last one, and back at the top. The place is counted with the one being moved still there.
+		#expect(s.favorites(placing: f("A"), at: 3).map(\.name) == ["C", "B", "A"])
+		#expect(s.favorites(placing: f("B"), at: 0).map(\.name) == ["B", "A", "C"])
+		#expect(s.favorites(placing: f("A"), at: 1).map(\.name) == ["A", "C", "B"])
+		#expect(s.favorites(placing: f("gone"), at: 0) == s.favorites)
+		#expect(Favorite.tag("#Context/Errand").isSame(.tag("#context/errand")))
+	}
+}

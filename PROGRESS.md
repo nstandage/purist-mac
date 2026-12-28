@@ -8,8 +8,8 @@
 | 3. Quick add | **Done**, except a look at it in front |
 | 4. Task work | **Done**, except a look at it in front |
 | 5. Projects | **Done**, except a look at it in front |
-| 6. Parity | In progress |
-| 7. Real vault | Waits for Nathan |
+| 6. Parity | **Done**, except a look at it in front |
+| 7. Real vault | **Waits for Nathan.** See the list at the end of the stage 6 results |
 
 ## Needs Nathan now
 
@@ -137,6 +137,52 @@ Built and tested together, because the sidebar, inspector and undo are shared.
 | Text that could not be saved | A title, note or new task that Purist refuses goes to Needs attention. So does anything half-typed when the app was cut off |
 | Unreadable date | The field keeps the keyboard until it is fixed or Esc is pressed |
 | Undo | One list for the whole app, quick adds included. The Edit menu names what is next |
+
+## Stage 6 results (2026-12-28)
+
+`scripts/window-test.mjs --offline` now has 95 checks and all pass. `compare-views.mjs` still matches 168 of 168 views and the sidebar. 63 unit tests pass. Perspectives and favorites live in the plugin's settings, and the test left those exactly as they were.
+
+**A bug found on the way:** shortcuts went by key position, and this Mac uses Colemak DHm, so D acted as S and so on. Letters now go by what they type, in any layout. The tests had the same mistake, and now press the key that really types each letter.
+
+### Every README feature
+
+| README feature | In the app | Checked by |
+|---|---|---|
+| Inbox, Upcoming and its red and yellow pills, perspectives, tags, projects by area | Sidebar | Comparison with Purist's screen |
+| Stalled dot, on hold, not started, due soon and late | Sidebar | Comparison |
+| Project order by number, then name | Purist's order | Comparison |
+| Project status, start, due and sequential | Inspector, plus name, area and parent | Live test for name, due and drags. Status, start, sequential and area in the plugin's own test |
+| Projects due in Upcoming, with their tasks | Upcoming. The triangle works here | Comparison |
+| Subtasks, breadcrumbs, triangles, notes | Lists | Comparison |
+| Inherited dates in italics, warning marker, dimming | Lists | Comparison |
+| Completing and cancelling with subtasks, one undo, the setting that turns the question off | Space, X | Live test. The setting itself was not switched off |
+| Recurring tasks | Space | Live test |
+| Select several, complete, move, cancel, delete, edit, add, open in Obsidian, undo | Keys, menus, right-click | Live test, except opening in Obsidian, which was checked in the plugin's test |
+| Changing keys, with a warning when two clash | Settings, Shortcuts | Laid out and looked at. Recording a key not tried |
+| Process Inbox: all eight actions, title box, what is under a task, skipping, linked project first | Z, or the toolbar | Live test |
+| Turn into project, new project from the move list | Process Inbox, right-click, M | Live test in Process Inbox. The M and right-click ways not tried |
+| Warning when other tasks depend on one | Before turning it into a project | Live test |
+| Perspectives: query, group by, only available, live preview, errors | Editor window | Live test |
+| Favorites: add, remove, reorder | Star, right-click, drag | Live test, except the mouse |
+| Command: Move task at cursor | Not in the app. It is for the Obsidian editor | |
+
+Beyond the README: search (/), jump (⌘O), menu bar item, open at login and notifications. Search and jump are in the live test. **The other three have not been tried**: they need the screen, or change this Mac.
+
+| Part | Choice |
+|---|---|
+| Process Inbox | The next task shows at once while the last change is made. A task that can't be moved comes back with what was typed |
+| Edit Details (⌘↩) | Goes to the date fields in the same window, instead of the Tasks pop-up. ↩ then saves and moves |
+| Changes and turning into a project | Dates are saved to the task first. The title becomes the project's name |
+| Perspective changed elsewhere | Nothing is replaced until Save is pressed a second time |
+| Favorites | The app sends the whole list, so a favorite whose project no longer exists is dropped when the list changes |
+| Show on start day | The app follows this setting but has no switch for it, because the plugin's API has none. Change it in Purist's Upcoming |
+
+### What needs Nathan
+
+1. **An on-screen check of about 15 minutes**, when the Mac is free. It takes over the keyboard and screen: the global shortcut, the panel over full-screen apps and other Spaces, opening within 150 ms, the suggestion list's position, notifications, Obsidian starting without taking the focus, real dragging, recording a shortcut, the menu bar item and opening at login.
+2. **The plugin.** Branch `mac-app-api` is local, tested and not pushed. Merging and releasing it is Nathan's to do. Run the older end-to-end scripts first.
+3. **The rest of stage 7** in `SPEC.md`: the CLI on each Mac, the project template, then turning on changes to the real vault.
+4. **A bug in Purist 0.1.11, not fixed:** in Obsidian, the triangle beside a due project in Upcoming does nothing.
 
 ## Tools
 

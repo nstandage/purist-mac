@@ -421,7 +421,7 @@ final class QuickAddPanel: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTe
 		guard e.type == .keyDown else { return false }
 		// While an input method is composing, every key is its own.
 		if (window.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
-		let mods = e.modifierFlags.intersection([.command, .option, .control, .shift]), code = Int(e.keyCode)
+		let mods = e.modifierFlags.intersection([.command, .option, .control, .shift]), code = Shortcut(e).code
 		let isReturn = code == kVK_Return || code == kVK_ANSI_KeypadEnter
 		if suggestions.isOpen, mods.isEmpty {
 			switch code {

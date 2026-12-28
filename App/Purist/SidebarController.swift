@@ -46,7 +46,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 		outline.dataSource = self
 		outline.delegate = self
 		outline.setAccessibilityLabel("Sidebar")
-		outline.registerForDraggedTypes([.puristTasks, .puristProject])
+		outline.registerForDraggedTypes([.puristTasks, .puristProject, .puristFavorite])
 		outline.setDraggingSourceOperationMask(.move, forLocal: true)
 		outline.makeMenu = { [weak self] row in (self?.outline.item(atRow: row) as? SidebarNode).flatMap { self?.makeMenu?($0) } }
 		let scroll = NSScrollView()
@@ -130,8 +130,9 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 			if let path { onGo?(.project(path)) }
 		}
 	}
-	func renameSelected() {
-		guard let node = selected, let path = selectedProject, let project = store.snapshot?.project(path) else { return NSSound.beep() }
+	func renameSelected() { if let node = selected { rename(node) } else { NSSound.beep() } }
+	func rename(_ node: SidebarNode) {
+		guard case .project(let path) = node.item.route, let project = store.snapshot?.project(path) else { return NSSound.beep() }
 		edit(node, project.name, placeholder: "") { [weak self] name in
 			AppModel.shared.journal.set("project", nil)
 			if let name, name != project.name { AppModel.shared.projects.rename(path, to: name) } else if let self { outline.reloadItem(node) }
@@ -163,9 +164,12 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 	// MARK: Dragging
 
 	func outlineView(_ o: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
-		guard case .route(.project(let path)) = (item as! SidebarNode).id else { return nil }
+		let node = item as! SidebarNode
+		guard let route = node.item.route, let favorite = Favorite(route), let data = try? JSONEncoder().encode(favorite) else { return nil }
 		let p = NSPasteboardItem()
-		p.setString(path, forType: .puristProject)
+		p.setData(data, forType: .puristFavorite)
+		// Dragged from Favorites, a project is only a shortcut and its note stays as it is.
+		if case .route(.project(let path)) = node.id { p.setString(path, forType: .puristProject) }
 		return p
 	}
 	/// What dropping a project there means: its new properties, and its place among its siblings.
@@ -188,6 +192,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 	}
 	func outlineView(_ o: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
 		guard let node = item as? SidebarNode else { return [] }
+		if case .heading("favorites") = node.id { return Self.favorite(info) == nil || index < 0 ? [] : .move }
 		if let path = info.draggingPasteboard.string(forType: .puristProject) { return drop(path, on: node, at: index) == nil ? [] : .move }
 		guard index == NSOutlineViewDropOnItemIndex, !ListController.tasks(info).isEmpty else { return [] }
 		switch node.item.route {
@@ -197,6 +202,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 	}
 	func outlineView(_ o: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
 		guard let node = item as? SidebarNode else { return false }
+		if case .heading("favorites") = node.id {
+			guard let f = Self.favorite(info), index >= 0 else { return false }
+			AppModel.shared.lists.place(f, at: index)
+			return true
+		}
 		if let path = info.draggingPasteboard.string(forType: .puristProject) {
 			guard let d = drop(path, on: node, at: index) else { return false }
 			AppModel.shared.projects.update(path, d.changes, place: d.place)
@@ -210,6 +220,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 		}
 		return true
 	}
+
+	private static func favorite(_ info: NSDraggingInfo) -> Favorite? { info.draggingPasteboard.data(forType: .puristFavorite).flatMap { try? JSONDecoder().decode(Favorite.self, from: $0) } }
 
 	/// Marks where the window is. Keeps the row under Favorites if that is the one that was used.
 	func select(_ route: Route) {
@@ -244,7 +256,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 		let node = item as! SidebarNode
 		let cell = o.makeView(withIdentifier: SidebarCell.id, owner: nil) as? SidebarCell ?? SidebarCell()
 		cell.show(node.item)
-		cell.onAdd = { [weak self] in self?.newProject(from: node) }
+		cell.onAdd = { [weak self] in if case .heading = node.id { PerspectiveEditor.shared.open(nil) } else { self?.newProject(from: node) } }
 		return cell
 	}
 
@@ -327,7 +339,14 @@ final class SidebarCell: NSTableCellView {
 		toolTip = item.help
 		icon.image = item.icon.flatMap(Icons.symbol(lucide:))
 		icon.isHidden = item.icon == nil
-		add.isHidden = { if case .area = item.id { return false }; return true }()
+		let adds: String? = switch item.id {
+		case .area: "New project in this area"
+		case .heading("perspectives"): "New perspective"
+		default: nil
+		}
+		add.isHidden = adds == nil
+		add.toolTip = adds
+		add.setAccessibilityLabel(adds)
 		count.stringValue = item.count > 0 ? "\(item.count)" : ""
 		count.isHidden = item.count == 0
 		overdue.show(item.overdue)

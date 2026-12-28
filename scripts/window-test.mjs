@@ -46,6 +46,7 @@ const original = notes();
 for (const p of Object.keys(mine)) if (original[p] !== undefined) throw new Error(`${p} already exists`);
 for (const f of ['outbox.json', 'typing.json']) if (existsSync(join(support, f)) && !['[]', '{}'].includes(readFileSync(join(support, f), 'utf8'))) throw new Error(`The dev app has something in ${f}. Clear it first.`);
 const accepts = await obsidian(`const s = app.plugins.plugins.purist.settings; const old = s.projectTemplateAcceptsAnswers; s.projectTemplateAcceptsAnswers = true; return old`);
+const kept = await obsidian(`const s = app.plugins.plugins.purist.settings; return JSON.stringify({ favorites: s.favorites, perspectives: s.perspectives })`);
 
 const text = (p) => readFileSync(join(vault, p), 'utf8');
 const lineWith = (p, t) => text(p).split('\n').find((l) => l.includes(t)) ?? '';
@@ -65,6 +66,15 @@ async function trip(name, steps, look, undos = 1) {
 			let out = '', err = '';
 			p.stdout.on('data', (d) => (out += d));
 			p.stderr.on('data', (d) => (err += d));
+			// Changes a perspective in Obsidian while the app has it open.
+			const other = setInterval(async () => {
+				if (!existsSync(join(temp, 'other'))) return;
+				clearInterval(other);
+				rmSync(join(temp, 'other'));
+				await obsidian(`const p = app.plugins.plugins.purist; p.settings.perspectives = p.settings.perspectives.map((x) => x.name === 'ZZW View' ? { ...x, icon: 'flag' } : x); await p.saveSettings()`);
+				writeFileSync(join(temp, 'changed'), '');
+			}, 50);
+			p.on('exit', () => clearInterval(other));
 			const done = setInterval(() => {
 				if (!existsSync(join(temp, 'ready'))) return;
 				clearInterval(done);
@@ -98,6 +108,9 @@ const titles = (t) => t.split('\n').filter((l) => /- \[.\]/.test(l)).map((l) => 
 
 try {
 	for (const [p, t] of Object.entries(mine)) writeFileSync(join(vault, p), t);
+	const inbox = '6. Lists/Inbox.md';
+	writeFileSync(join(vault, inbox), `${original[inbox].replace(/\n*$/, '\n')}- [ ] #task ZZW in one [[ZZW Three]] 📅 ${day(1)}\n\t- [ ] #task ZZW under\n\t- in note\n- [ ] #task ZZW in two 🆔 zzwtwo\n- [ ] #task ZZW in three ⛔ zzwtwo\n`);
+	const mineIn = text(inbox);
 	await sleep(2500);
 
 	await trip('Space completes, and the row stays ticked', [go(A), sel('ZZW plain'), key('space')], (n, w) => [/\[x\].*ZZW plain/.test(find(n[A], 'ZZW plain')) && w.rows.includes('ZZW plain (completed)') && w.selected[0] === 'ZZW plain', '']);
@@ -144,6 +157,38 @@ try {
 	await trip('a project can’t go under itself', [go(A), ['dropProject', A, 'project', B, '-1']], (n, w, all) => [all[0].refused === true && n[A] === mine[A], ''], 0);
 	await trip('its due date is set in the inspector', [go(C), ['run', 'back'], ['inspect', 'due'], type('+5'), key('return')], (n) => [n[C].includes(`due: ${day(5)}`), n[C]]);
 
+	// Process Inbox. Each starts by skipping to the task.
+	const pk = (k) => ['process', 'key', k], pt = (t) => ['process', 'type', t], ps = ['process', 'say'], at = (t) => ['process', 'until', t], z = [['go', 'inbox'], key('z')];
+	const one = 'ZZW in one [[ZZW Three]]';
+	await trip('Z opens Process Inbox, with what is under the task and its linked project first', [...z, at(one), ps, ...(process.env.PICTURES ? [['process', 'picture', join(process.env.PICTURES, 'process.png')], ['picture', join(process.env.PICTURES, 'inbox.png')]] : [])], (n, w, all) => [all[0].process === one && all[0].children.includes('1 subtask · 1 note') && all[0].children.includes('ZZW under') && all[0].choices[0] === 'ZZW Three' && all[0].choices.at(-1).startsWith('Turn into') && all[0].focus === 'Search projects', JSON.stringify(all[0])], 0);
+	await trip('↩ moves it, with everything under it, and shows the next', [...z, at(one), pt('zzw two'), pk('return'), ps], (n, w, all) => [titles(n[B]).includes('0 ZZW in one') && n[B].includes('\t- in note') && !n[inbox].includes('ZZW in one') && all[0].process === 'ZZW in two', JSON.stringify(all[0])]);
+	await trip('a new title and date are saved as it moves', [...z, at('ZZW in two'), ['process', 'title'], pt('ZZW better'), pk('return'), ps, pk('cmd+return'), pt('+4'), ps, pt(''), pk('return')], (n, w, all) => [all[0].focus === 'Search projects' && all[1].focus === 'Due' && Object.values(n).some((t) => find(t, 'ZZW better').includes(day(4))) && !n[inbox].includes('ZZW better') && !n[inbox].includes('ZZW in two'), JSON.stringify(all)], 2);
+	await trip('an unreadable date holds it there', [...z, at('ZZW in two'), pk('cmd+return'), pt('whenever'), pk('return'), ps, pk('cmd+right')], (n, w, all) => [n[inbox] === mineIn && all[0].process === 'ZZW in two' && all[0].focus === 'Due', JSON.stringify(all[0])], 0);
+	await trip('⌘→ skips, and a subtask comes up in its own right', [...z, at(one), pk('cmd+right'), ps, at('no such task'), ps], (n, w, all) => [n[inbox] === mineIn && all[0].process === 'ZZW under' && all[1].count === 'Nothing left to process.', JSON.stringify(all)], 0);
+	await trip('⌘D completes, after asking about subtasks', [...z, at(one), pk('cmd+d'), ps], (n, w, all) => [/\[x\]/.test(find(n[inbox], 'ZZW in one')) && /\[x\]/.test(find(n[inbox], 'ZZW under')) && all[0].alerts[0].includes('1 subtask') && all[0].process === 'ZZW in two', JSON.stringify(all[0])]);
+	await trip('⌘⌫ cancels', [...z, at('ZZW in two'), pk('cmd+delete')], (n) => [/\[-\]/.test(find(n[inbox], 'ZZW in two')), '']);
+	await trip('⌘⇧⌫ deletes', [...z, at(one), pk('cmd+shift+delete')], (n) => [!n[inbox].includes('ZZW in one') && !n[inbox].includes('ZZW under') && n[inbox].includes('ZZW in two'), '']);
+	const madeNote = '4. Projects/ZZW Made.md';
+	// Undoing "turn into project" leaves the note, as Purist does, so these put things back themselves.
+	const reset = async () => { rmSync(join(vault, madeNote), { force: true }); writeFileSync(join(vault, inbox), mineIn); await sleep(1500); };
+	const tidy = async (name, steps, look) => { await trip(name, steps, look, 0); if (!only || name.includes(only)) await reset(); };
+	await tidy('⌘⇧P turns it into a project, after a warning that a task waits for it', [...z, at('ZZW in two'), ['projectNamed', 'ZZW Made', 'ZZW Area'], pk('cmd+shift+p'), settle, ['wait', '2'], ps], (n, w, all) => [!!n[madeNote] && !n[inbox].includes('ZZW in two') && all[0].alerts[0].includes('ZZW in three') && all[0].process === 'ZZW in three', JSON.stringify(all[0])]);
+	await tidy('No to that warning leaves the task', [...z, at('ZZW in two'), ['no'], ['projectNamed', 'ZZW Made'], pk('cmd+shift+p'), settle, ['wait', '1'], ps], (n, w, all) => [!n[madeNote] && n[inbox] === mineIn && all[0].process === 'ZZW in two', JSON.stringify(all[0])]);
+	await tidy('⌘⇧N makes a project and moves the task into it', [...z, at(one), ['projectNamed', 'ZZW Made', 'ZZW Area'], pk('cmd+shift+n'), settle, ['wait', '2'], ps], (n, w, all) => [titles(n[madeNote] ?? '').startsWith('0 ZZW in one') && !n[inbox].includes('ZZW in one'), n[madeNote]]);
+
+	// Favorites and perspectives, which Purist keeps in its settings. No undo.
+	const says = (w) => JSON.stringify({ favorites: w.favorites, perspectives: w.perspectives, title: w.title });
+	await trip('a project becomes a favorite, moves to the top and stops being one', [go(A), ['favorite'], settle, say, ['favoriteAt', '0'], settle, say, ['favorite'], settle], (n, w, all) => [all[0].favorites.at(-1) === 'ZZW One' && all[1].favorites[0] === 'ZZW One' && !w.favorites.includes('ZZW One') && w.favorites.length === all[0].favorites.length - 1, all.map(says).join()], 0);
+	await trip('right-clicking a project offers what it should', [['menu', 'project', A]], (n, w, all) => [all[0].menu.join() === 'Add to Favorites,,New Project Beside It,Rename,,Open in Obsidian', JSON.stringify(all[0])], 0);
+	await trip('a perspective is previewed, made, changed and deleted', [
+		['perspective', 'new'], ['perspective', 'name', 'ZZW View'], ['perspective', 'query', 'not done\nnonsense here'], ['wait', '1.5'], ['perspective', 'say'], ['perspective', 'save'], settle, ['perspective', 'say'],
+		['perspective', 'query', 'not done\ndescription includes ZZW plain'], ['wait', '1.5'], ['perspective', 'say'], ['perspective', 'save'], settle, say,
+		['perspective', 'edit'], ['perspective', 'name', 'ZZW View 2'], ['perspective', 'save'], settle, say, ['perspective', 'edit'], ['perspective', 'delete'], settle], (n, w, all) => [
+		all[0].error && all[1].problem.includes('Tasks can') && all[2].preview === '1 open task match.' && all[3].title === 'ZZW View' && all[3].rows.includes('ZZW plain') && all[4].title === 'ZZW View 2' && !w.perspectives.some((p) => p.includes('ZZW')) && w.title === 'Inbox', JSON.stringify(all)], 0);
+	await trip('a perspective changed in Obsidian is not overwritten unasked', [
+		['perspective', 'new'], ['perspective', 'name', 'ZZW View'], ['perspective', 'save'], settle, ['perspective', 'edit'], ['perspective', 'name', 'ZZW Mine'], ['mark', join(temp, 'other')], ['until', join(temp, 'changed')], ['perspective', 'save'], settle, ['perspective', 'say'], ['perspective', 'save'], settle, say, ['perspective', 'edit'], ['perspective', 'delete'], settle], (n, w, all) => [
+		all[0].problem.includes('changed somewhere else') && all[1].perspectives.includes('ZZW Mine'), JSON.stringify(all)], 0);
+
 	// Last, because it quits the test Obsidian. The app starts it again.
 	if (process.argv.includes('--offline')) {
 		const profile = JSON.parse(readFileSync(join(support, 'dev-instance.json'), 'utf8')).profile;
@@ -157,7 +202,7 @@ try {
 	}
 } finally {
 	// No answer when the test Obsidian was restarted, which also put its settings back.
-	await Promise.race([obsidian(`app.plugins.plugins.purist.settings.projectTemplateAcceptsAnswers = ${JSON.stringify(accepts)}`).catch(() => {}), sleep(2000)]);
+	await Promise.race([obsidian(`const p = app.plugins.plugins.purist; p.settings.projectTemplateAcceptsAnswers = ${JSON.stringify(accepts)}; Object.assign(p.settings, ${kept}); await p.saveSettings()`).catch(() => {}), sleep(2000)]);
 	for (const p of Object.keys(mine)) rmSync(join(vault, p), { force: true });
 	const left = diff(original, notes());
 	for (const k of left) if (original[k] !== undefined) writeFileSync(join(vault, k), original[k]); else if (k.includes('ZZW')) rmSync(join(vault, k));

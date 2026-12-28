@@ -69,8 +69,8 @@ extension MainWindowController {
 		case .complete: toggleDone(selectedTasks)
 		case .cancel:
 			let ids = openTasks
-			confirmUnder(ids, "Cancel") { [actions] in actions.cancel(ids) }
-		case .delete: deleteTasks(openTasks)
+			Ask.closing(ids, "Cancel") { [actions] in actions.cancel(ids) }
+		case .delete: Ask.deleting(openTasks) { [actions] in actions.delete($0) }
 		case .flag:
 			let ids = openTasks, all = ids.compactMap(actions.task).allSatisfy { $0.priority == .high }
 			actions.edit(ids, TaskChanges(priority: all ? Priority.none : .high))
@@ -110,7 +110,7 @@ extension MainWindowController {
 		case .favorite3, .favorite4, .favorite5, .favorite6, .favorite7, .favorite8, .favorite9: if let f = snapshot?.favorites[c.favorite!] { go(f.favorite.route) }
 		case .jump: jump()
 		case .search: search()
-		case .processInbox: break
+		case .processInbox: AppModel.shared.processInbox.open(over: window)
 		case .inspector: inspectorHidden.toggle()
 		case .undo: actions.undo()
 		}
@@ -126,25 +126,11 @@ extension MainWindowController {
 
 	// MARK: Finishing
 
-	/// Asks first when open subtasks would go too, unless Purist's own setting says not to.
-	func confirmUnder(_ ids: [TaskID], _ verb: String, then: @escaping () -> Void) {
-		let under = actions.under(ids), roots = actions.roots(ids)
-		guard under > 0, snapshot?.settings.confirmSubtasks ?? true else { return then() }
-		let what = roots.count == 1 ? "“\(actions.task(roots[0])?.text ?? "")”" : "\(roots.count) tasks"
-		Alerts.confirm("\(verb) \(what) and \(under) subtask\(under == 1 ? "" : "s")?", "The subtasks under \(roots.count == 1 ? "it" : "them") go too. You can undo this.", button: verb, then: then)
-	}
 	func toggleDone(_ ids: [TaskID]) {
 		let closed = AppModel.shared.store.closed, open = ids.filter { closed[$0] == nil }
 		if open.isEmpty { return actions.reopen(ids) }
-		confirmUnder(open, "Complete") { [actions] in actions.complete(open) }
+		Ask.closing(open, "Complete") { [actions] in actions.complete(open) }
 	}
-	func deleteTasks(_ ids: [TaskID]) {
-		let more = actions.linesUnder(ids), roots = actions.roots(ids)
-		guard more > 0 else { return actions.delete(ids) }
-		let what = roots.count == 1 ? "“\(actions.task(roots[0])?.text ?? "")”" : "\(roots.count) tasks"
-		Alerts.confirm("Delete \(what)?", "\(more) subtask\(more == 1 ? "" : "s") or notes under \(roots.count == 1 ? "it" : "them") will be deleted too. You can undo this.", button: "Delete", destructive: true) { [actions] in actions.delete(ids) }
-	}
-
 	// MARK: Palettes
 
 	/// Projects to pick from, with the Inbox when nothing is typed.
@@ -161,6 +147,14 @@ extension MainWindowController {
 		guard !ids.isEmpty else { return NSSound.beep() }
 		Palette.shared.open(over: window, ids.count == 1 ? "Move to…" : "Move \(ids.count) tasks to…") { [actions] typed in
 			Self.projects(typed) { d in if case .project(let path, _) = d { actions.move(ids, to: .project(path)) } else { actions.move(ids, to: .inbox) } }
+				+ (AppModel.shared.store.snapshot?.projectOptions.canCreate == true ? [.init(title: ids.count == 1 ? "Turn into new project…" : "New project…", label: "", dimmed: true) { [weak self] in self?.moveToNewProject(ids) }] : [])
+		}
+	}
+	/// One task becomes the project. Several go into a new one.
+	private func moveToNewProject(_ ids: [TaskID]) {
+		guard ids.count > 1 else { return turnIntoProject() }
+		ProjectForm.open(over: window, name: "", button: "New Project") { [actions] f in
+			AppModel.shared.projects.create(f.name, area: f.area, parent: nil, status: f.status, sequential: f.sequential) { if let path = $0 { actions.move(ids, to: .project(path)) } }
 		}
 	}
 	func jump() {
@@ -226,6 +220,33 @@ extension MainWindowController {
 		add(.delete)
 		return menu
 	}
+	/// Right-clicking a project, tag, perspective or heading in the sidebar.
+	func menuForSidebar(_ node: SidebarNode) -> NSMenu? {
+		let menu = NSMenu()
+		func add(_ title: String, _ act: @escaping () -> Void) { menu.addItem(ActionItem(title, act)) }
+		if case .heading("perspectives") = node.id { add("New Perspective…") { PerspectiveEditor.shared.open(nil) }; return menu }
+		if case .area = node.id { add("New Project") { [weak self] in self?.sidebar.newProject(from: node) }; return menu }
+		guard let route = node.item.route, let favorite = Favorite(route), let s = snapshot else { return nil }
+		add(s.isFavorite(favorite) ? "Remove from Favorites" : "Add to Favorites") { AppModel.shared.lists.toggle(favorite) }
+		switch route {
+		case .perspective(let id):
+			guard let p = s.perspectives.first(where: { $0.id == id }) else { break }
+			menu.addItem(.separator())
+			add("Edit Perspective…") { PerspectiveEditor.shared.open(p) }
+			add("Delete Perspective…") { Ask.deleting(p) {} }
+		case .project(let path):
+			menu.addItem(.separator())
+			add("New Project Beside It") { [weak self] in self?.sidebar.newProject(from: node) }
+			add("Rename") { [weak self] in self?.sidebar.rename(node) }
+			menu.addItem(.separator())
+			add("Open in Obsidian") { AppModel.shared.openInObsidian(path) }
+		default: break
+		}
+		return menu
+	}
+	@objc func toggleFavorite(_ sender: Any?) { if let f = Favorite(route) { AppModel.shared.lists.toggle(f) } }
+	@objc func editPerspective(_ sender: Any?) { if case .perspective(let id) = route, let p = snapshot?.perspectives.first(where: { $0.id == id }) { PerspectiveEditor.shared.open(p) } }
+	@objc func newPerspective(_ sender: Any?) { PerspectiveEditor.shared.open(nil) }
 	@objc func turnIntoProject() {
 		guard let id = openTasks.first, let task = actions.task(id) else { return NSSound.beep() }
 		ProjectForm.open(over: window, name: task.text, button: "Turn into Project") { [weak self] f in
@@ -234,16 +255,65 @@ extension MainWindowController {
 	}
 }
 extension MainWindowController: NSMenuItemValidation {
-	func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(turnIntoProject) || openTasks.count == 1 }
+	func validateMenuItem(_ item: NSMenuItem) -> Bool {
+		switch item.action {
+		case #selector(turnIntoProject): return openTasks.count == 1
+		case #selector(toggleFavorite):
+			let f = Favorite(route)
+			item.title = f.map { snapshot?.isFavorite($0) == true } == true ? "Remove from Favorites" : "Add to Favorites"
+			return f != nil
+		case #selector(editPerspective): if case .perspective = route { return true }; return false
+		default: return true
+		}
+	}
 }
 
-/// Asks what a new project should be, for turning a task into one.
+/// A menu item that does something of its own.
+final class ActionItem: NSMenuItem {
+	private let act: () -> Void
+	init(_ title: String, _ act: @escaping () -> Void) {
+		self.act = act
+		super.init(title: title, action: #selector(run), keyEquivalent: "")
+		target = self
+	}
+	required init(coder: NSCoder) { fatalError() }
+	@objc private func run() { act() }
+}
+
+/// Questions asked before something that takes more with it than it seems to.
+@MainActor
+enum Ask {
+	private static var actions: Actions { AppModel.shared.actions }
+	private static func name(_ roots: [TaskID]) -> String { roots.count == 1 ? "“\(actions.task(roots[0])?.text ?? "")”" : "\(roots.count) tasks" }
+
+	/// Asks when open subtasks would go too, unless Purist's own setting says not to.
+	static func closing(_ ids: [TaskID], _ verb: String, then: @escaping () -> Void) {
+		let under = actions.under(ids), roots = actions.roots(ids)
+		guard under > 0, AppModel.shared.store.snapshot?.settings.confirmSubtasks ?? true else { return then() }
+		Alerts.confirm("\(verb) \(name(roots)) and \(under) subtask\(under == 1 ? "" : "s")?", "The subtasks under \(roots.count == 1 ? "it" : "them") go too. You can undo this.", button: verb, then: then)
+	}
+	static func deleting(_ ids: [TaskID], then: @escaping ([TaskID]) -> Void) {
+		let more = actions.linesUnder(ids), roots = actions.roots(ids)
+		guard more > 0 else { return then(ids) }
+		Alerts.confirm("Delete \(name(roots))?", "\(more) subtask\(more == 1 ? "" : "s") or note\(more == 1 ? "" : "s") under \(roots.count == 1 ? "it" : "them") will be deleted too. You can undo this.", button: "Delete", destructive: true) { then(ids) }
+	}
+	static func deleting(_ p: Perspective, then: @escaping () -> Void) {
+		Alerts.confirm("Delete the perspective “\(p.name)”?", "This can’t be undone. No tasks are deleted.", button: "Delete", destructive: true) {
+			AppModel.shared.lists.delete(p) { if $0 { AppModel.shared.windows.filter { $0.route == .perspective(p.id) }.forEach { $0.go(.inbox) }; then() } }
+		}
+	}
+}
+
+/// Asks what a new project should be.
 @MainActor
 enum ProjectForm {
 	struct Answer { var name: String; var status: String; var area: String?; var parent: String?; var sequential: Bool }
+	/// Tests answer here instead of a person.
+	static var answer: ((Answer) -> Answer?)?
 	static func open(over window: NSWindow?, name: String, button: String, then: @escaping (Answer) -> Void) {
 		guard let s = AppModel.shared.store.snapshot else { return }
 		if let problem = s.projectOptions.problem { return Alerts.show("Projects can’t be created", problem) }
+		if let answer { if let a = answer(Answer(name: name, status: s.settings.activeStatus, area: nil, parent: nil, sequential: true)) { then(a) }; return }
 		let alert = NSAlert()
 		alert.messageText = button
 		alert.addButton(withTitle: button)

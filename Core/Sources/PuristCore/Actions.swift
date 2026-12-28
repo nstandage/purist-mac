@@ -109,7 +109,7 @@ public final class Actions {
 
 	/// Sends one change and takes care of what every kind needs. `redo` puts the lists right after a refusal.
 	@discardableResult
-	private func send(_ method: String, _ params: JSONValue, title: String, what: String, closed: [TaskID] = [], undoable: Bool = true, keep: Bool = false) async -> JSONValue? {
+	private func send(_ method: String, _ params: JSONValue, title: String, what: String, closed: [TaskID] = [], undoable: Bool = true, keep: Bool = false, refused: ((PuristError) -> Bool)? = nil) async -> JSONValue? {
 		switch await outbox.perform(OutboxItem(method: method, params: params, title: title, detail: what, waits: false, keep: keep)) {
 		case .success(let answer):
 			let result = answer.json
@@ -119,6 +119,7 @@ public final class Actions {
 			return result
 		case .failure(let why):
 			store.didWrite()
+			if case .refused(let e) = why, refused?(e) == true { return nil }
 			onProblem(keep ? "“\(title)” was not saved" : "“\(title)” was not changed", why.localizedDescription + (keep ? " What you typed is under Needs Attention." : ""))
 			return nil
 		}
@@ -286,12 +287,37 @@ public final class Actions {
 		}
 	}
 
-	public func delete(_ ids: [TaskID]) {
+	public func delete(_ ids: [TaskID], then: @escaping () -> Void = {}) {
 		let ids = roots(ids).filter { store.closed[$0] == nil }
-		guard !ids.isEmpty, isOnline() else { return }
+		guard !ids.isEmpty, isOnline() else { return then() }
 		inTurn { [self] in
-			guard let r = refs(ids) else { return gone(title(ids)) }
+			guard let r = refs(ids) else { gone(title(ids)); return then() }
 			await send("tasks.delete", ["refs": r, "includeChildren": true], title: title(ids), what: "Delete")
+			await store.refresh()
+			then()
+		}
+	}
+	/// Makes changes to a task and then moves it, stopping if the changes are refused. For Process Inbox.
+	/// Calls back once the lists show it.
+	public func file(_ id: TaskID, _ changes: TaskChanges, to spot: Spot?, then: @escaping (Bool) -> Void) {
+		guard isOnline() else { return then(false) }
+		inTurn { [self] in
+			var ok = true
+			if !changes.isEmpty {
+				if let r = refs([id]), let old = ref(id) {
+					let result = await send("tasks.edit", ["refs": r, "changes": changes.json], title: changes.text ?? title([id]), what: "Edit")
+					if let result { follow([old], result) } else { ok = false }
+				} else { gone(title([id])); ok = false }
+				await store.refresh()
+			}
+			if ok, let spot {
+				if let r = refs([id]), var p = params(spot) {
+					p["refs"] = r
+					ok = await send("tasks.move", .object(p), title: title([id]), what: "Move") != nil
+				} else { gone(title([id])); ok = false }
+				await store.refresh()
+			}
+			then(ok)
 		}
 	}
 
@@ -307,13 +333,12 @@ public final class Actions {
 		}
 	}
 
-	/// Any other change: projects, favorites, perspectives. Calls back with what Purist returned.
-	public func change(_ method: String, _ params: JSONValue, title: String, what: String, undoable: Bool = true, keep: Bool = false, then: @escaping (JSONValue?) -> Void = { _ in }) {
+	/// Any other change: projects, favorites, perspectives. Calls back with what Purist returned. `refused` returns true if it has dealt with a refusal itself.
+	public func change(_ method: String, _ params: JSONValue, title: String, what: String, undoable: Bool = true, keep: Bool = false, refused: ((PuristError) -> Bool)? = nil, then: @escaping (JSONValue?) -> Void = { _ in }) {
 		guard isOnline() else { return then(nil) }
 		inTurn { [self] in
-			let result = await send(method, params, title: title, what: what, undoable: undoable, keep: keep)
-			if result == nil { await store.refresh() }
-			if result != nil { await store.refresh() }
+			let result = await send(method, params, title: title, what: what, undoable: undoable, keep: keep, refused: refused)
+			await store.refresh()
 			then(result)
 		}
 	}

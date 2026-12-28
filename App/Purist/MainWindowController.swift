@@ -14,6 +14,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 	private var current: ListContent?
 	private var flashing: Task<Void, Never>?
 	private var observer: UUID?
+	private var star: NSToolbarItem?
 	private var store: Store { AppModel.shared.store }
 	/// Called when the window has closed, so the app can let go of it.
 	var onClose: ((MainWindowController) -> Void)?
@@ -66,6 +67,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 			AppModel.shared.actions.move(ids, to: spot, stay: false)
 		}
 		list.makeMenu = { [weak self] in self?.menuForTasks() }
+		sidebar.makeMenu = { [weak self] in self?.menuForSidebar($0) }
 		inspector.onGo = { [weak self] in self?.go($0) }
 		inspector.onMove = { [weak self] in self?.chooseProject() }
 		inspector.onLeave = { [weak self] in self?.focusList() }
@@ -229,6 +231,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		current = content
 		list.show(content, today: snapshot.today)
 		window?.title = content.title
+		showStar()
 		inspect()
 	}
 
@@ -248,7 +251,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
 	// MARK: Toolbar
 
-	func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .newTask, .cleanUp, .inspector] }
+	func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .processInbox, .favorite, .newTask, .cleanUp, .inspector] }
 	func toolbarAllowedItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(t) }
 	func toolbar(_ t: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
 		func make(_ c: Command, _ symbol: String) -> NSToolbarItem {
@@ -263,22 +266,48 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		}
 		switch id {
 		case .newTask: return make(.newTask, "plus")
+		case .processInbox: return make(.processInbox, "tray.and.arrow.up")
+		case .favorite:
+			let i = NSToolbarItem(itemIdentifier: id)
+			i.label = "Favorite"
+			i.isBordered = true
+			i.target = self
+			i.action = #selector(toggleFavorite)
+			star = i
+			showStar()
+			return i
 		case .cleanUp: return make(.cleanUp, "sparkles")
 		case .inspector: return make(.inspector, "rectangle.bottomthird.inset.filled")
 		default: return nil
 		}
 	}
+	private func showStar() {
+		let f = Favorite(route), on = f.map { store.snapshot?.isFavorite($0) == true } ?? false
+		star?.image = Icons.symbol(on ? "star.fill" : "star", on ? "Remove from favorites" : "Add to favorites")
+		star?.toolTip = on ? "Remove from favorites" : "Add to favorites"
+	}
 	@objc private func toolbarPressed(_ item: NSToolbarItem) {
 		switch item.itemIdentifier {
 		case .newTask: run(.newTask)
 		case .cleanUp: run(.cleanUp)
+		case .processInbox: run(.processInbox)
 		default: run(.inspector)
 		}
 	}
 }
 
+extension MainWindowController: NSToolbarItemValidation {
+	func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+		switch item.itemIdentifier {
+		case .favorite: Favorite(route) != nil
+		case .processInbox: (store.snapshot?.counts.inbox ?? 0) > 0
+		default: true
+		}
+	}
+}
+
 extension NSToolbarItem.Identifier {
-	static let newTask = Self("newTask"), cleanUp = Self("cleanUp"), inspector = Self("inspector")
+	static let processInbox = Self("processInbox"), favorite = Self("favorite"), newTask = Self("newTask"), cleanUp = Self("cleanUp"), inspector = Self("inspector")
 }
 
 /// A line above the list that says what is wrong.

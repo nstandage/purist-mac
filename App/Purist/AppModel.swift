@@ -14,7 +14,9 @@ final class AppModel {
 	let journal: Journal
 	let actions: Actions
 	let projects: Projects
+	let lists: Lists
 	let menuBar = MenuBar()
+	lazy var processInbox = ProcessInbox()
 	private(set) var panel: QuickAddPanel!
 	private var lastLaunch = Date.distantPast
 	private var timer: Timer?
@@ -34,6 +36,7 @@ final class AppModel {
 		journal = Journal(file: AppConfig.folder.appendingPathComponent("typing.json"))
 		actions = Actions(store: store, outbox: outbox)
 		projects = Projects(actions: actions, store: store)
+		lists = Lists(actions: actions, store: store)
 		outbox.allowed = { [preferences] in preferences.allowChanges }
 		outbox.ready = { [weak self] in await self?.readyToSend() }
 		outbox.onChange = { [weak self] in self?.attention.refresh() }
@@ -42,6 +45,9 @@ final class AppModel {
 		actions.onProblem = { Alerts.show($0, $1) }
 		actions.onMessage = { [weak self] text in self?.window?.flash(text) }
 		actions.onTouched = { [weak self] ids in self?.windows.forEach { $0.touch(ids) } }
+		projects.onDependents = { titles, answer in
+			Alerts.confirm("Other tasks depend on this one", "\(titles.map { "“\($0)”" }.joined(separator: ", ")) \(titles.count == 1 ? "is" : "are") waiting for it. Turning it into a project removes its line, so that link will point at nothing.", button: "Continue", cancelled: { answer(false) }) { answer(true) }
+		}
 		projects.onRenamed = { [weak self] old, new in self?.windows.forEach { $0.renamed(old, new) } }
 	}
 
@@ -91,6 +97,10 @@ final class AppModel {
 		attention.start()
 		if let why = registerShortcuts() { DispatchQueue.main.async { self.window?.flash("A shortcut could not be set. \(why)") } }
 		menuBar.refresh()
+		// In another keyboard layout the same letter is on another key.
+		DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"), object: nil, queue: .main) { _ in
+			MainActor.assumeIsolated { _ = AppModel.shared.registerShortcuts() }
+		}
 		// Settles what was being sent when the app last quit, then sends the rest.
 		outbox.run()
 		store.refreshSoon()
@@ -122,10 +132,10 @@ final class AppModel {
 			if let url = URL(string: target) { NSWorkspace.shared.open(url) }
 			return
 		}
-		let name = target.split(separator: "#", omittingEmptySubsequences: false)[0].trimmingCharacters(in: .whitespaces)
+		let name = Snapshot.note(target)
 		guard let snapshot = store.snapshot else { return }
 		// A project is shown here. Purist resolves any other link itself.
-		if let project = snapshot.projects.first(where: { $0.path == name || $0.path == "\(name).md" || $0.name == name }) {
+		if let project = snapshot.project(linkedTo: target) {
 			(NSApp.mainWindow?.windowController as? MainWindowController)?.go(.project(project.path))
 			return
 		}
@@ -145,15 +155,15 @@ enum Alerts {
 		present(alert) { _ in }
 	}
 	/// Asks a yes or no question. Return confirms and Esc cancels.
-	static func confirm(_ title: String, _ text: String, button: String, destructive: Bool = false, then: @escaping () -> Void) {
-		if let answer { if answer(title, text) { then() }; return }
+	static func confirm(_ title: String, _ text: String, button: String, destructive: Bool = false, cancelled: @escaping () -> Void = {}, then: @escaping () -> Void) {
+		if let answer { answer(title, text) ? then() : cancelled(); return }
 		let alert = NSAlert()
 		alert.messageText = title
 		alert.informativeText = text
 		alert.addButton(withTitle: button).hasDestructiveAction = destructive
 		alert.addButton(withTitle: "Cancel")
 		if destructive { alert.buttons[0].keyEquivalent = "\r" }
-		present(alert) { if $0 == .alertFirstButtonReturn { then() } }
+		present(alert) { $0 == .alertFirstButtonReturn ? then() : cancelled() }
 	}
 	private static func present(_ alert: NSAlert, _ done: @escaping (NSApplication.ModalResponse) -> Void) {
 		if let window = NSApp.keyWindow ?? NSApp.mainWindow { alert.beginSheetModal(for: window, completionHandler: done) } else { done(alert.runModal()) }

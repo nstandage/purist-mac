@@ -268,5 +268,6 @@ final class ListController: NSViewController, NSTableViewDataSource, NSTableView
 
 extension NSPasteboard.PasteboardType {
 	static let puristTasks = NSPasteboard.PasteboardType("com.nathanstandage.purist.task")
+	static let puristFavorite = NSPasteboard.PasteboardType("com.nathanstandage.purist.favorite")
 	static let puristProject = NSPasteboard.PasteboardType("com.nathanstandage.purist.project")
 }

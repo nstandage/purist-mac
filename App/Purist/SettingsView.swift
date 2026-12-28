@@ -145,27 +145,14 @@ struct KeysView: View {
 		let conflicts = preferences.conflicts
 		Form {
 			if !conflicts.isEmpty {
-				Section { ForEach(Array(conflicts.keys), id: \.self) { s in
-					Text("\(s.label) is used for \(conflicts[s]!.map { "“\($0.title)”" }.joined(separator: " and ")). Only the first works.").foregroundStyle(.red)
+				Section { ForEach(conflicts, id: \.titles) { c in
+					Text("\(c.key.label) is used for \(c.titles.map { "“\($0)”" }.joined(separator: " and ")). Only the first works.").foregroundStyle(.red)
 				} }
 			}
+			Section("Main window") { ForEach(Command.allCases, id: \.self) { row($0.title, $0.rawValue, preferences.shortcuts($0), $0.standard) } }
 			Section {
-				ForEach(Command.allCases, id: \.self) { c in
-					let now = preferences.shortcuts(c)
-					LabeledContent(c.title) {
-						HStack(alignment: .top) {
-							ForEach(0..<max(1, min(2, now.count + 1)), id: \.self) { i in
-								KeyRecorder(label: i < now.count ? now[i].label : "Add") { new in
-									var all = now
-									if let new { if i < all.count { all[i] = new } else { all.append(new) } } else if i < all.count { all.remove(at: i) }
-									preferences.keys[c.rawValue] = all == c.standard ? nil : all
-									return nil
-								}
-							}
-						}
-					}
-				}
-			} footer: {
+				ForEach(ProcessAction.allCases, id: \.self) { row($0.title, "process.\($0.rawValue)", preferences.shortcuts($0), $0.standard) }
+			} header: { Text("Process Inbox") } footer: {
 				HStack {
 					Text("↑ ↓ and ⇧↑ ⇧↓ always move and extend the selection. ⌫ while recording clears a key. Single keys act only when you are not typing.").foregroundStyle(.secondary)
 					Spacer()
@@ -173,5 +160,19 @@ struct KeysView: View {
 				}
 			}
 		}.formStyle(.grouped)
+	}
+	private func row(_ title: String, _ key: String, _ now: [Shortcut], _ standard: [Shortcut]) -> some View {
+		LabeledContent(title) {
+			HStack(alignment: .top) {
+				ForEach(0..<max(1, min(2, now.count + 1)), id: \.self) { i in
+					KeyRecorder(label: i < now.count ? now[i].label : "Add") { new in
+						var all = now
+						if let new { if i < all.count { all[i] = new } else { all.append(new) } } else if i < all.count { all.remove(at: i) }
+						preferences.keys[key] = all == standard ? nil : all
+						return nil
+					}
+				}
+			}
+		}
 	}
 }

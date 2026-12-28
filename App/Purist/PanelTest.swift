@@ -47,7 +47,7 @@ enum PanelTest {
 		var mods: NSEvent.ModifierFlags = []
 		for p in parts { mods.insert(["cmd": .command, "shift": .shift, "alt": .option][p]!) }
 		let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil,
-			characters: chars[key] ?? key, charactersIgnoringModifiers: chars[key] ?? key, isARepeat: false, keyCode: UInt16(codes[key]!))!
+			characters: chars[key] ?? key, charactersIgnoringModifiers: chars[key] ?? key, isARepeat: false, keyCode: Shortcut(codes[key]!, mods).physicalKey!)!
 		if mods.contains(.command) { _ = w.performKeyEquivalent(with: e) } else { w.sendEvent(e) }
 	}
 

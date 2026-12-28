@@ -7,7 +7,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 	private(set) var windows: [MainWindowController] = []
 	private var settingsWindow: NSWindow?
 
-	func applicationWillFinishLaunching(_ notification: Notification) { NSApp.mainMenu = MainMenu.make() }
+	func applicationWillFinishLaunching(_ notification: Notification) {
+		// Curly quotes and long dashes would break queries and change what goes in notes.
+		for key in ["NSAutomaticQuoteSubstitutionEnabled", "NSAutomaticDashSubstitutionEnabled"] { UserDefaults.standard.set(false, forKey: key) }
+		NSApp.mainMenu = MainMenu.make()
+	}
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		#if DEV

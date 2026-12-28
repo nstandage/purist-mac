@@ -1,6 +1,7 @@
 #if DEV
 import AppKit
 import PuristCore
+import SwiftUI
 
 /// Drives a real main window that is never shown, with made-up key events. For scripts/window-test.mjs.
 ///   "Purist Dev" --window <steps.json>
@@ -15,6 +16,7 @@ enum WindowTest {
 		let model = AppModel.shared
 		model.attention.quiet = true
 		model.preparePanel()
+		PerspectiveEditor.shared.showsWindow = false
 		Alerts.answer = { alerts.append("\($0) \($1)"); return yes }
 		let c = (NSApp.delegate as! AppDelegate).make()
 		Task {
@@ -80,7 +82,7 @@ enum WindowTest {
 			let focus = (w.firstResponder as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSView : $0 } ?? w.firstResponder as? NSView
 			say(["title": w.title, "focus": focus?.accessibilityLabel() ?? "", "alerts": alerts, "rows": c.list.content.items.map(line), "selected": c.list.selectedRows.map(\.task.text),
 				"inspector": ["title": c.inspector.name.stringValue, "due": c.inspector.due.stringValue, "duePlaceholder": c.inspector.due.placeholderString ?? "", "note": c.inspector.note.string, "place": c.inspector.place.title, "status": c.inspector.status.titleOfSelectedItem ?? ""],
-				"undo": AppModel.shared.actions.undoSteps.map(\.label), "attention": AppModel.shared.outbox.attention.map { [$0.title, $0.reason ?? ""] }, "waiting": AppModel.shared.outbox.waiting.map(\.title)])
+				"undo": AppModel.shared.actions.undoSteps.map(\.label), "attention": AppModel.shared.outbox.attention.map { [$0.title, $0.reason ?? ""] }, "waiting": AppModel.shared.outbox.waiting.map(\.title), "favorites": AppModel.shared.store.snapshot?.favorites.map(\.name) ?? [], "perspectives": AppModel.shared.store.snapshot?.perspectives.map(\.name) ?? []])
 			alerts = []
 		case "picture":
 			guard let view = w.contentView?.superview else { return }
@@ -88,6 +90,60 @@ enum WindowTest {
 			guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
 			view.cacheDisplay(in: view.bounds, to: bitmap)
 			try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: s[1]))
+		case "process":
+			let p = AppModel.shared.processInbox
+			switch s[1] {
+			case "key": PanelTest.send(s[2], to: p.window)
+			case "type": PanelTest.type(s[2], in: p.window)
+			case "title": p.window.makeFirstResponder(p.name); p.name.currentEditor()?.selectAll(nil)
+			case "until":
+				// Skips to a task, as a person would.
+				for _ in 0..<500 { if p.current.flatMap(AppModel.shared.actions.task)?.text == s[2] { break }; p.run(.skip) }
+			case "picture":
+				guard let view = p.window.contentView?.superview else { return }
+				view.layoutSubtreeIfNeeded()
+				guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+				view.cacheDisplay(in: view.bounds, to: bitmap)
+				try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: s[2]))
+			default:
+				let focus = (p.window.firstResponder as? NSTextView)?.delegate as? NSView
+				say(["process": p.name.stringValue, "count": p.count.stringValue, "left": p.queue.count, "children": p.children.stringValue, "choices": p.choices.map(\.title), "focus": focus?.accessibilityLabel() ?? "", "due": p.due.stringValue, "alerts": alerts])
+			}
+		case "form":
+			// The SwiftUI forms, laid out in a window that is not shown.
+			let root: AnyView = switch s[1] {
+			case "general": AnyView(SettingsView(preferences: AppModel.shared.preferences))
+			case "keys": AnyView(KeysView(preferences: AppModel.shared.preferences).frame(width: 600, height: 700))
+			default: AnyView(PerspectiveForm(editor: .shared).frame(width: 560, height: 700))
+			}
+			let f = NSWindow(contentViewController: NSHostingController(rootView: root))
+			f.isReleasedWhenClosed = false
+			try? await Task.sleep(nanoseconds: 700_000_000)
+			guard let view = f.contentView?.superview, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+			view.layoutSubtreeIfNeeded()
+			view.cacheDisplay(in: view.bounds, to: bitmap)
+			try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: s[2]))
+		case "projectNamed":
+			// Answers the new-project form.
+			ProjectForm.answer = { a in var a = a; if s[1] != "" { a.name = s[1] }; a.area = s.count > 2 ? s[2] : nil; return a }
+		case "favorite": AppModel.shared.lists.toggle(Favorite(c.route)!)
+		case "favoriteAt": AppModel.shared.lists.place(Favorite(c.route)!, at: Int(s[1])!)
+		case "perspective":
+			let e = PerspectiveEditor.shared
+			switch s[1] {
+			case "new": e.open(nil)
+			case "edit": c.editPerspective(nil)
+			case "name": e.draft.name = s[2]
+			case "query": e.draft.query = s[2]
+			case "group": e.draft.groupBy = s[2]
+			case "save": e.save()
+			case "delete": e.delete()
+			default: say(["preview": e.preview, "error": e.hasError, "problem": e.problem ?? "", "name": e.draft.name])
+			}
+		case "menu":
+			// What right-clicking a sidebar item offers.
+			let route: Route = s[1] == "project" ? .project(s[2]) : s[1] == "tag" ? .tag(s[2]) : .perspective(s[2])
+			say(["menu": c.sidebar.node(.route(route)).flatMap { c.menuForSidebar($0) }?.items.map(\.title) ?? []])
 		case "die": kill(getpid(), SIGKILL)
 		default: fatalError("Unknown step \(s)")
 		}

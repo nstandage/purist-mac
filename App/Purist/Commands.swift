@@ -100,10 +100,16 @@ enum Command: String, CaseIterable {
 extension Preferences {
 	func shortcuts(_ c: Command) -> [Shortcut] { keys[c.rawValue] ?? c.standard }
 	func command(for s: Shortcut, among: [Command] = Command.allCases) -> Command? { among.first { shortcuts($0).contains(s) } }
-	/// Commands that share a key.
-	var conflicts: [Shortcut: [Command]] {
-		var used: [Shortcut: [Command]] = [:]
-		for c in Command.allCases { for s in shortcuts(c) { used[s, default: []].append(c) } }
-		return used.filter { $0.value.count > 1 }
+	/// Process Inbox has its own window, so its keys may be the same as the main window's.
+	func shortcuts(_ a: ProcessAction) -> [Shortcut] { keys["process.\(a.rawValue)"] ?? a.standard }
+	func processAction(for s: Shortcut) -> ProcessAction? { ProcessAction.allCases.first { shortcuts($0).contains(s) } }
+	/// Keys used for more than one thing in the same window, with what for.
+	var conflicts: [(key: Shortcut, titles: [String])] {
+		func shared(_ all: [(String, [Shortcut])]) -> [(key: Shortcut, titles: [String])] {
+			var used: [Shortcut: [String]] = [:]
+			for (title, keys) in all { for k in keys { used[k, default: []].append(title) } }
+			return used.filter { $0.value.count > 1 }.map { (key: $0.key, titles: $0.value) }.sorted { $0.key.label < $1.key.label }
+		}
+		return shared(Command.allCases.map { ($0.title, shortcuts($0)) }) + shared(ProcessAction.allCases.map { ($0.title, shortcuts($0)) })
 	}
 }

@@ -7,6 +7,8 @@ public final class Projects {
 	private let store: Store
 	/// A project's note has a new path.
 	public var onRenamed: (String, String) -> Void = { _, _ in }
+	/// Other tasks wait for one that is about to become a project. Asks whether to go on.
+	public var onDependents: ([String], @escaping (Bool) -> Void) -> Void = { $1(false) }
 	public init(actions: Actions, store: Store) { self.actions = actions; self.store = store }
 
 	private func name(_ path: String) -> String { store.snapshot?.project(path)?.name ?? path }
@@ -44,11 +46,23 @@ public final class Projects {
 		if let parent { p["parent"] = .string(parent) }
 		actions.change("projects.create", .object(p), title: name, what: "New project", keep: true) { result in then(result?["projectPath"]?.string ?? result?["project"]?["path"]?.string) }
 	}
-	public func turnIntoProject(_ id: TaskID, name: String, status: String, area: String?, parent: String?, sequential: Bool, then: @escaping (String?) -> Void) {
+	public func turnIntoProject(_ id: TaskID, name: String, status: String, area: String?, parent: String?, sequential: Bool, allowDependents: Bool = false, then: @escaping (String?) -> Void) {
 		guard let task = actions.task(id) else { return then(nil) }
 		var p: [String: JSONValue] = ["ref": task.ref.json, "name": .string(name), "status": .string(status), "sequential": .bool(sequential)]
 		if let area { p["area"] = .string(area) }
 		if let parent { p["parent"] = .string(parent) }
-		actions.change("tasks.toProject", .object(p), title: task.text, what: "Turn into project", undoable: true) { then($0?["projectPath"]?.string) }
+		if allowDependents { p["allowDependents"] = true }
+		var waiting: [String]?
+		actions.change("tasks.toProject", .object(p), title: task.text, what: "Turn into project", refused: { e in
+			guard e.code == "has_dependents" else { return false }
+			waiting = (e.details?["titles"]?.array ?? []).compactMap(\.string)
+			return true
+		}) { [self] result in
+			guard let waiting else { return then(result?["projectPath"]?.string) }
+			onDependents(waiting) { [self] go in
+				guard go else { return then(nil) }
+				turnIntoProject(id, name: name, status: status, area: area, parent: parent, sequential: sequential, allowDependents: true, then: then)
+			}
+		}
 	}
 }

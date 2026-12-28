@@ -251,6 +251,12 @@ public struct Snapshot: Codable, Hashable, Sendable {
 	public var settings: PuristSettings
 
 	public func project(_ path: String) -> Project? { projects.first { $0.path == path } }
+	/// The note a link names, without its heading.
+	public static func note(_ target: String) -> String { target.split(separator: "#", omittingEmptySubsequences: false)[0].trimmingCharacters(in: .whitespaces) }
+	public func project(linkedTo target: String) -> Project? {
+		let name = Self.note(target)
+		return projects.first { $0.path == name || $0.path == "\(name).md" || $0.name == name }
+	}
 }
 
 public struct PuristStatus: Codable, Hashable, Sendable {
