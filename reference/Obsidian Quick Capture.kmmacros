@@ -1,0 +1,467 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+	<dict>
+		<key>Activate</key>
+		<string>Normal</string>
+		<key>CreationDate</key>
+		<real>818455473.5824058</real>
+		<key>IsActive</key>
+		<true/>
+		<key>Macros</key>
+		<array>
+			<dict>
+				<key>Actions</key>
+				<array>
+					<dict>
+						<key>IsActive</key>
+						<true/>
+						<key>IsDisclosed</key>
+						<false/>
+						<key>MacroActionType</key>
+						<string>SetVariableToText</string>
+						<key>Text</key>
+						<string></string>
+						<key>Variable</key>
+						<string>ObsTask</string>
+					</dict>
+					<dict>
+						<key>IsActive</key>
+						<true/>
+						<key>IsDisclosed</key>
+						<false/>
+						<key>MacroActionType</key>
+						<string>SetVariableToText</string>
+						<key>Text</key>
+						<string></string>
+						<key>Variable</key>
+						<string>ObsNote</string>
+					</dict>
+					<dict>
+						<key>IsActive</key>
+						<true/>
+						<key>IsDisclosed</key>
+						<false/>
+						<key>MacroActionType</key>
+						<string>SetVariableToText</string>
+						<key>Text</key>
+						<string></string>
+						<key>Variable</key>
+						<string>ObsFlag</string>
+					</dict>
+					<dict>
+						<key>IsActive</key>
+						<true/>
+						<key>IsDisclosed</key>
+						<false/>
+						<key>MacroActionType</key>
+						<string>SetVariableToText</string>
+						<key>Text</key>
+						<string></string>
+						<key>Variable</key>
+						<string>ObsDue</string>
+					</dict>
+					<dict>
+						<key>IsActive</key>
+						<true/>
+						<key>IsDisclosed</key>
+						<false/>
+						<key>MacroActionType</key>
+						<string>SetVariableToText</string>
+						<key>Text</key>
+						<string></string>
+						<key>Variable</key>
+						<string>ObsStart</string>
+					</dict>
+					<dict>
+						<key>IsActive</key>
+						<true/>
+						<key>IsDisclosed</key>
+						<false/>
+						<key>MacroActionType</key>
+						<string>SetVariableToText</string>
+						<key>Text</key>
+						<string></string>
+						<key>Variable</key>
+						<string>ObsProject</string>
+					</dict>
+					<dict>
+						<key>IsActive</key>
+						<true/>
+						<key>IsDisclosed</key>
+						<false/>
+						<key>MacroActionType</key>
+						<string>SetVariableToText</string>
+						<key>Text</key>
+						<string></string>
+						<key>Variable</key>
+						<string>ObsAgain</string>
+					</dict>
+					<dict>
+						<key>DisplayKind</key>
+						<string>Variable</string>
+						<key>IsActive</key>
+						<true/>
+						<key>IsDisclosed</key>
+						<true/>
+						<key>MacroActionType</key>
+						<string>ExecuteShellScript</string>
+						<key>Path</key>
+						<string></string>
+						<key>Text</key>
+						<string>#!/usr/bin/python3
+# Prints the active and on-hold project names for the panel's Project field.
+import glob
+import json
+import os
+import re
+import unicodedata
+
+vault = os.environ.get("OBS_VAULT") or os.path.expanduser("~/Documents/J.A.R.V.I.S.")
+names = []
+for path in glob.glob(os.path.join(glob.escape(vault), "4. Projects", "*.md")):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        front = re.match(r"---\r?\n(.*?)\r?\n---", f.read(), re.S)
+    if front and re.search(r"^status:[ \t]*[\"']?(active|on-hold)\b", front.group(1), re.M):
+        names.append(unicodedata.normalize("NFC", os.path.basename(path)[:-3]))
+# ASCII only, one line: it travels through a Keyboard Maestro variable into a hidden field.
+print(json.dumps(sorted(names, key=str.lower)))
+</string>
+						<key>TrimResults</key>
+						<true/>
+						<key>TrimResultsNew</key>
+						<true/>
+						<key>UseText</key>
+						<true/>
+						<key>Variable</key>
+						<string>ObsProjects</string>
+					</dict>
+					<dict>
+						<key>IsActive</key>
+						<true/>
+						<key>IsDisclosed</key>
+						<true/>
+						<key>MacroActionType</key>
+						<string>CustomPrompt</string>
+						<key>Text</key>
+						<string>&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+&lt;meta charset="utf-8"&gt;
+&lt;title&gt;Add to Obsidian&lt;/title&gt;
+&lt;style&gt;
+  :root { color-scheme: light dark; }
+  body { font: 13px -apple-system, sans-serif; margin: 0; padding: 14px 16px; background: Canvas; color: CanvasText; }
+  input[type=text], textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; margin-bottom: 8px; }
+  #task { font-size: 15px; }
+  textarea { resize: none; }
+  .dates { display: flex; gap: 10px; }
+  .dates label { flex: 1; }
+  small { display: block; min-height: 15px; margin: -5px 0 4px; opacity: .65; }
+  small.bad { color: #d33; opacity: 1; }
+  .project { position: relative; }
+  #matches { position: absolute; left: 0; right: 0; top: 31px; max-height: 190px; overflow-y: auto; margin: 0; padding: 3px 0; list-style: none; background: Canvas; border: 1px solid #8886; border-radius: 6px; box-shadow: 0 6px 18px #0004; z-index: 1; }
+  #matches li { padding: 4px 10px; cursor: default; }
+  #matches li.on { background: #0a66d6; color: #fff; }
+  #projectHint:empty { display: none; }
+  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body data-kmwindow="SCREEN(Main,Left,33%),SCREEN(Main,Top,22%),460,380"&gt;
+&lt;form onsubmit="return false"&gt;
+  &lt;input type="text" id="task" name="ObsTask" placeholder="Task" autofocus&gt;
+  &lt;div class="project"&gt;
+    &lt;input type="text" id="projectText" data-kmignore autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Project (empty = Inbox)"&gt;
+    &lt;ul id="matches" hidden&gt;&lt;/ul&gt;
+    &lt;small id="projectHint" class="bad"&gt;&lt;/small&gt;
+  &lt;/div&gt;
+  &lt;input type="hidden" id="project" name="ObsProject"&gt;
+  &lt;input type="hidden" id="projects" name="ObsProjects"&gt;
+  &lt;input type="hidden" id="again" name="ObsAgain"&gt;
+  &lt;textarea id="note" name="ObsNote" rows="3" placeholder="Note"&gt;&lt;/textarea&gt;
+  &lt;div class="dates"&gt;
+    &lt;label&gt;Due&lt;input type="text" id="dueText" data-kmignore placeholder="fri, +3, 12/18"&gt;&lt;small id="dueHint"&gt;&lt;/small&gt;&lt;/label&gt;
+    &lt;label&gt;Start&lt;input type="text" id="startText" data-kmignore placeholder="tomorrow, +1w"&gt;&lt;small id="startHint"&gt;&lt;/small&gt;&lt;/label&gt;
+  &lt;/div&gt;
+  &lt;input type="hidden" id="due" name="ObsDue"&gt;
+  &lt;input type="hidden" id="start" name="ObsStart"&gt;
+  &lt;div class="foot"&gt;
+    &lt;label&gt;&lt;input type="checkbox" id="flag" name="ObsFlag"&gt; Flag&lt;/label&gt;
+    &lt;span&gt;
+      &lt;button type="button" onclick="window.KeyboardMaestro.Cancel('Cancel')"&gt;Cancel&lt;/button&gt;
+      &lt;button type="button" onclick="save(false)"&gt;Add &amp;#8629;&lt;/button&gt;
+    &lt;/span&gt;
+  &lt;/div&gt;
+  &lt;small style="margin:6px 0 0"&gt;&amp;#8679;&amp;#8629; adds it and starts another&lt;/small&gt;
+&lt;/form&gt;
+&lt;script&gt;
+function parseDate(text, now) {
+  var s = String(text || "").trim().toLowerCase();
+  if (s === "") return "";
+  var pad = function (n) { return (n &lt; 10 ? "0" : "") + n; };
+  var iso = function (d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var plus = function (n) { return iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + n)); };
+  var exact = function (y, m, d) {
+    var r = new Date(y, m - 1, d);
+    return r.getMonth() === m - 1 &amp;&amp; r.getDate() === d ? iso(r) : null;
+  };
+  var upcoming = function (m, d) {
+    var r = exact(today.getFullYear(), m, d);
+    return r &amp;&amp; r &lt; iso(today) ? exact(today.getFullYear() + 1, m, d) : r;
+  };
+  var m;
+  if (s === "today" || s === "tod") return plus(0);
+  if (s === "tomorrow" || s === "tom") return plus(1);
+  if ((m = s.match(/^\+?(\d+)\s*([dw])?$/))) {
+    if (s.charAt(0) !== "+" &amp;&amp; !m[2]) return null;
+    return plus(Number(m[1]) * (m[2] === "w" ? 7 : 1));
+  }
+  var days = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  for (var i = 0; i &lt; 7; i++) {
+    if (s.length &gt;= 3 &amp;&amp; days[i].indexOf(s) === 0) return plus((i - today.getDay() + 7) % 7 || 7);
+  }
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return exact(+m[1], +m[2], +m[3]);
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})$/))) return upcoming(+m[1], +m[2]);
+  var months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  if ((m = s.match(/^([a-z]{3,9})\.?\s*(\d{1,2})$/)) &amp;&amp; months.indexOf(m[1].slice(0, 3)) &gt;= 0) {
+    return upcoming(months.indexOf(m[1].slice(0, 3)) + 1, +m[2]);
+  }
+  return null;
+}
+
+function resolve(name) {
+  var value = parseDate(document.getElementById(name + "Text").value, new Date());
+  var hint = document.getElementById(name + "Hint");
+  hint.className = value === null ? "bad" : "";
+  hint.textContent = value === null ? "Not a date I understand" : value;
+  document.getElementById(name).value = value || "";
+  return value !== null;
+}
+var found = [], picked = 0;
+function allProjects() {
+  try { return JSON.parse(document.getElementById("projects").value || "[]"); } catch (e) { return []; }
+}
+// Names containing every typed word; those starting with the text come first.
+function matching(text) {
+  var typed = text.trim().toLowerCase();
+  if (!typed) return [];
+  var words = typed.split(/\s+/);
+  var hits = allProjects().filter(function (name) {
+    return words.every(function (w) { return name.toLowerCase().indexOf(w) &gt;= 0; });
+  });
+  var first = hits.filter(function (n) { return n.toLowerCase().indexOf(typed) === 0; });
+  return first.concat(hits.filter(function (n) { return first.indexOf(n) &lt; 0; }));
+}
+function showMatches() {
+  var list = document.getElementById("matches");
+  list.innerHTML = "";
+  found.forEach(function (name, i) {
+    var item = document.createElement("li");
+    item.textContent = name;
+    if (i === picked) item.className = "on";
+    item.addEventListener("mousedown", function (e) { e.preventDefault(); picked = i; choose(); });
+    list.appendChild(item);
+  });
+  list.hidden = found.length === 0;
+  if (list.children[picked]) list.children[picked].scrollIntoView({ block: "nearest" });
+}
+function closeMatches() { found = []; showMatches(); }
+function choose() {
+  if (found.length) document.getElementById("projectText").value = found[picked];
+  closeMatches();
+  resolveProject();
+}
+function resolveProject() {
+  var typed = document.getElementById("projectText").value.trim().toLowerCase();
+  var exact = allProjects().filter(function (n) { return n.toLowerCase() === typed; })[0];
+  var ok = !typed || exact !== undefined;
+  document.getElementById("project").value = exact || "";
+  document.getElementById("projectHint").textContent = ok ? "" : "No project with that name";
+  return ok;
+}
+function save(again) {
+  if (found.length) choose();
+  if (!resolveProject()) return document.getElementById("projectText").focus();
+  var due = resolve("due"), start = resolve("start");
+  if (!due) return document.getElementById("dueText").focus();
+  if (!start) return document.getElementById("startText").focus();
+  if (!document.getElementById("task").value.trim()) return document.getElementById("task").focus();
+  document.getElementById("again").value = again ? "1" : "";
+  window.KeyboardMaestro.Submit("OK");
+}
+document.getElementById("projectText").addEventListener("input", function () {
+  found = matching(this.value);
+  picked = 0;
+  document.getElementById("projectHint").textContent = this.value.trim() &amp;&amp; !found.length ? "No project with that name" : "";
+  showMatches();
+});
+document.getElementById("projectText").addEventListener("blur", function () {
+  if (found.length) choose();
+});
+document.getElementById("dueText").addEventListener("input", function () { resolve("due"); });
+document.getElementById("startText").addEventListener("input", function () { resolve("start"); });
+document.addEventListener("keydown", function (e) {
+  if (found.length) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      picked = (picked + (e.key === "ArrowDown" ? 1 : found.length - 1)) % found.length;
+      return showMatches();
+    }
+    if (e.key === "Escape") { e.preventDefault(); return closeMatches(); }
+    if (e.key === "Enter" &amp;&amp; !e.shiftKey) { e.preventDefault(); return choose(); }
+    if (e.key === "Tab") return choose();
+  }
+  if (e.key === "Escape") { e.preventDefault(); window.KeyboardMaestro.Cancel("Cancel"); }
+  if (e.key === "Enter" &amp;&amp; e.target.tagName !== "BUTTON") {
+    if (e.target.id === "note" &amp;&amp; !e.metaKey &amp;&amp; !e.shiftKey) return;
+    e.preventDefault();
+    save(e.shiftKey);
+  }
+});
+// The macro empties the saved values before showing this, so every panel starts blank.
+function KMInit() {
+  document.getElementById("task").focus();
+}
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+</string>
+						<key>UseText</key>
+						<true/>
+					</dict>
+					<dict>
+						<key>DisplayKind</key>
+						<string>None</string>
+						<key>IsActive</key>
+						<true/>
+						<key>IsDisclosed</key>
+						<true/>
+						<key>MacroActionType</key>
+						<string>ExecuteShellScript</string>
+						<key>Path</key>
+						<string></string>
+						<key>Text</key>
+						<string>#!/usr/bin/python3
+# Adds the captured task to the chosen project's "## Actions", or to the end of the Inbox.
+import os
+import re
+import subprocess
+import unicodedata
+
+MACRO = "6B0B6E1E-4C1B-4B7C-9C0E-0B5D1A7E2F11"
+
+def var(name):
+    value = os.environb.get(b"KMVAR_" + name.encode(), b"").decode("utf-8", "replace")
+    # Keyboard Maestro hands over accents decomposed; recompose so search matches.
+    return unicodedata.normalize("NFC", value).strip()
+
+def project_note(vault, name):
+    folder = os.path.join(vault, "4. Projects")
+    for entry in os.listdir(folder):
+        if unicodedata.normalize("NFC", entry) == name + ".md":
+            return os.path.join(folder, entry)
+    raise SystemExit("No project note called " + name)
+
+def add_to_actions(text, new):
+    lines = text.split("\n")
+    heading = at = None
+    fenced = False
+    i = 0
+    while i &lt; len(lines):
+        line = lines[i]
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif not fenced:
+            if heading is None:
+                if line.rstrip() == "## Actions":
+                    heading, at = i, i + 1
+            elif re.match(r"#{1,2} ", line):
+                break
+            elif re.match(r"\s*- \[.\] .*#task\b", line):
+                # After this task and anything indented under it.
+                indent = len(line) - len(line.lstrip())
+                at = i + 1
+                while at &lt; len(lines) and lines[at].strip() and len(lines[at]) - len(lines[at].lstrip()) &gt; indent:
+                    at += 1
+        i += 1
+    if heading is None:
+        kept = text.rstrip("\n")
+        return (kept + "\n\n" if kept else "") + "## Actions\n" + "\n".join(new) + "\n"
+    lines[at:at] = new
+    return "\n".join(lines) + ("" if lines[-1] == "" else "\n")
+
+def main():
+    vault = os.environ.get("OBS_VAULT") or os.path.expanduser("~/Documents/J.A.R.V.I.S.")
+    task = " ".join(var("ObsTask").split())
+    if not task:
+        return
+    line = "- [ ] #task " + task
+    if var("ObsFlag").lower() in ("1", "on", "true", "yes"):
+        line += " ⏫"
+    if var("ObsStart"):
+        line += " \U0001F6EB " + var("ObsStart")
+    if var("ObsDue"):
+        line += " \U0001F4C5 " + var("ObsDue")
+    notes = ["\t- " + n.strip().lstrip("-* ") for n in var("ObsNote").splitlines() if n.strip()]
+    new = [line] + notes
+
+    project = var("ObsProject")
+    path = project_note(vault, project) if project else os.path.join(vault, "6. Lists", "Inbox.md")
+    with open(path, "r+b") as f:  # fails loudly if the note is missing
+        text = f.read().decode("utf-8")
+        if project:
+            text = add_to_actions(text, new)
+        else:
+            kept = text.rstrip("\n")  # no blank line between the old tasks and this one
+            text = (kept + "\n" if kept else "") + "\n".join(new) + "\n"
+        f.seek(0)
+        f.write(text.encode("utf-8"))
+        f.truncate()
+
+    if var("ObsAgain"):  # Shift+Return: reopen the panel once this run has finished
+        subprocess.Popen(
+            ["/usr/bin/osascript", "-e", "delay 0.2", "-e",
+             'tell application "Keyboard Maestro Engine" to do script "%s"' % MACRO],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True)
+
+main()
+</string>
+						<key>UseText</key>
+						<true/>
+					</dict>
+				</array>
+				<key>CreationDate</key>
+				<real>818455473.5824058</real>
+				<key>IsActive</key>
+				<true/>
+				<key>ModificationDate</key>
+				<real>818455473.5824058</real>
+				<key>Name</key>
+				<string>Add to Obsidian</string>
+				<key>Triggers</key>
+				<array>
+					<dict>
+						<key>FireType</key>
+						<string>Pressed</string>
+						<key>KeyCode</key>
+						<integer>49</integer>
+						<key>MacroTriggerType</key>
+						<string>HotKey</string>
+						<key>Modifiers</key>
+						<integer>768</integer>
+					</dict>
+				</array>
+				<key>UID</key>
+				<string>6B0B6E1E-4C1B-4B7C-9C0E-0B5D1A7E2F11</string>
+			</dict>
+		</array>
+		<key>Name</key>
+		<string>Obsidian</string>
+		<key>UID</key>
+		<string>2D7C1F0A-93B4-4B5E-8A21-6E4B9C3D7A52</string>
+	</dict>
+</array>
+</plist>
