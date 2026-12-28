@@ -4,12 +4,13 @@
 |---|---|
 | 0. Checks | **Done** |
 | 1. Plugin API | **Done** |
-| 2. Transport and reading | In progress |
-| 3-7 | Not started |
+| 2. Transport and reading | **Done** |
+| 3. Quick add | In progress |
+| 4-7 | Not started |
 
 ## Needs Nathan now
 
-Nothing. Signing is ready: Personal Team `4YF3X5R4SE` (2026-12-28).
+Nothing is blocking. One bug to know about, in Purist itself (0.1.11, not fixed): in Upcoming, clicking a due project's triangle does nothing, though the README says it lists the project's tasks. `ViewState.content` never passes `isKeyOpen`, so it always stays closed. The Mac app does what the README says.
 
 ## Stage 0 results (2026-12-28)
 
@@ -60,8 +61,8 @@ The slow covered snapshots came right after the cover window was made, and the h
 
 Every row of the table in section 5 of the spec is built, on the plugin's local branch `mac-app-api`.
 
-- **Checks:** 381 unit tests pass, and the build has 0 errors. `scripts/e2e-bridge.mjs` makes 63 checks over the real CLI and file bridge in `test-vault`: each kind of change, no pop-up at any moment, and each undo restoring every note byte for byte.
-- **Not tested live:** `ui.open` (it takes the focus), turning a task into a project with a parent (unit tested only), and the older server-driven `e2e` scripts, which were not re-run.
+- **Checks:** 385 unit tests pass, and the build has 0 errors. `scripts/e2e-bridge.mjs` makes 78 checks over the real CLI and file bridge in `test-vault`: each kind of change, no pop-up at any moment, and each undo restoring every note byte for byte.
+- **Not tested live:** `ui.open` (it takes the focus), and the older server-driven `e2e` scripts, which were not re-run.
 
 What the calls do where the spec left room:
 
@@ -75,6 +76,22 @@ What the calls do where the spec left room:
 | Rename | Obsidian asks about links unless its setting says always. The plugin answers "always" for that one call and leaves the setting alone |
 | Creating | QuickAdd opens the new note in Obsidian, replacing what was there. The plugin now puts back what was open |
 
+## Stage 2 results (2026-12-28)
+
+- **Every view matches Purist.** `scripts/compare-views.mjs` lays out each view in a real app window that is never shown, and reads the same views off Purist's own screen in the test Obsidian. All 168 match (84 views, closed and with everything opened, 703 rows), and so do the 73 sidebar items. It compares titles, details, notes, order, depth and dimming.
+- **30 unit tests** in `Core` cover every protocol outcome, the checks that keep the dev build on the test Obsidian, following tasks between refreshes, and the cache.
+- A note changed on disk showed up in the app about 0.9 s later.
+- The dev app has been run in the background only. How it looks and behaves in front has not been checked by hand.
+
+How it is put together:
+
+| Part | What |
+|---|---|
+| `Core/` | Swift package: bridge client, models, cache, list and sidebar layout. No UI |
+| `App/` | The AppKit app. Debug builds "Purist Dev", Release builds "Purist" |
+| Release build | Refuses every call until stage 7 |
+| Plugin | The snapshot now also gives each task's direct subtasks and own notes, and its links and tags already picked out, so the app reads no Markdown |
+
 ## Tools
 
 | Script | Does |
@@ -85,6 +102,9 @@ What the calls do where the spec left room:
 | Plugin repo `scripts/test-env.sh` | Shared checks. Both scripts refuse the real `HOME`, the real profile, any vault that is not a test one, and socket paths that are too long |
 | `scripts/make-synthetic-vault.mjs` | Builds `.synthetic/` (git-ignored): 80 invented projects, 1,140 open tasks, 1,500 other notes |
 | `scripts/synthetic-env.sh` | Points the test scripts at the synthetic vault |
+| `scripts/build.sh`, `scripts/b.sh` | Build the app into `.build/`. `b.sh` prints only errors |
+| `scripts/configure-dev.sh` | Points "Purist Dev" at the test Obsidian. Without it the app makes no calls |
+| `scripts/compare-views.mjs` | Compares every view in the app with Purist's screen |
 | `scripts/bridge-timing.mjs` | Times read-only calls with the window visible, covered, hidden and minimised. |
 
 The refusals were tried, except the wrong-vault-in-profile check and the already-running check. 
