@@ -9,11 +9,41 @@
 | 4. Task work | **Done**, except a look at it in front |
 | 5. Projects | **Done**, except a look at it in front |
 | 6. Parity | **Done**, except a look at it in front |
-| 7. Real vault | **Waits for Nathan.** See the list at the end of the stage 6 results |
+| 7. Real vault | **Waits for Nathan.** See the list below |
 
 ## Needs Nathan now
 
-Nothing is blocking. One bug to know about, in Purist itself (0.1.11, not fixed): in Upcoming, clicking a due project's triangle does nothing, though the README says it lists the project's tasks. `ViewState.content` never passes `isKeyOpen`, so it always stays closed. The Mac app does what the README says.
+Everything that can be done without him is done. In this order:
+
+1. **Look at the app in front**, when the Mac is free. It takes over the keyboard and screen. Not tried yet: the global shortcut, the panel over full-screen apps and other Spaces, opening within 150 ms, where the suggestion list appears, notifications, Obsidian starting without taking the focus, real dragging, recording a shortcut in Settings, the menu bar item, and opening at login.
+2. **Merge and release the plugin**, then update it through BRAT. The work is on the local branch `mac-app-api`, not pushed.
+3. **Turn on Obsidian's command line on each Mac.** It appears to be off on the Mac Studio.
+4. **Approve the project template change** below, make it in the real vault, and turn on "Project template accepts answers from the API" in Purist's settings.
+5. Then the app reads the real vault with changes off, and its views are compared with Purist's.
+6. **Turn on changes** in the app's Settings, retire the macro, and give the app ⌘⇧Space.
+
+### The project template change
+
+This is what the test vault's copy of `Templates/New Project.md` uses, and it is tested. The real one may have changed since it was copied, so only the top should be replaced, keeping its own status and area lists.
+
+- Add this first line inside the opening `<%*` block:
+
+```
+const answers = app.plugins.plugins.purist?.api?.takeProjectAnswers(tp.file.path(true));
+```
+
+- Put `answers ? answers.status :` before the status question, and `answers ? answers.area :` before the area question:
+
+```
+const status = answers ? answers.status : await tp.system.suggester([…as now…]);
+const area = answers ? answers.area : await tp.system.suggester([…as now…]);
+```
+
+Made by hand, a project still asks its questions as before.
+
+### A bug in Purist itself
+
+In Upcoming in Obsidian, clicking a due project's triangle does nothing (0.1.11, not fixed), though the README says it lists the project's tasks. `ViewState.content` never passes `isKeyOpen`, so it always stays closed. The Mac app does what the README says.
 
 ## Stage 0 results (2026-12-28)
 
@@ -65,7 +95,8 @@ The slow covered snapshots came right after the cover window was made, and the h
 Every row of the table in section 5 of the spec is built, on the plugin's local branch `mac-app-api`.
 
 - **Checks:** 385 unit tests pass, and the build has 0 errors. `scripts/e2e-bridge.mjs` makes 78 checks over the real CLI and file bridge in `test-vault`: each kind of change, no pop-up at any moment, and each undo restoring every note byte for byte.
-- **Not tested live:** `ui.open` (it takes the focus), and the older server-driven `e2e` scripts, which were not re-run.
+- **Older scripts, run later the same day on this branch:** `e2e.mjs` 63 of 63, `e2e-api` 27, `e2e-perspectives` 15, `e2e-project` 4 with the setting off and 31 with it on, `e2e-crash` 10. The server ones used a temporary copy of the backend that could only reach the test Obsidian. `e2e.mjs` first failed 4 checks, and failed the same 4 on the released 0.1.11: it read the task's title from before that became a text box, so the script was corrected.
+- **Not run:** `ui.open` (it takes the focus) and `e2e-crash-obsidian.mjs`, which refuses to run while the real Obsidian is open.
 
 What the calls do where the spec left room:
 
@@ -140,7 +171,9 @@ Built and tested together, because the sidebar, inspector and undo are shared.
 
 ## Stage 6 results (2026-12-28)
 
-`scripts/window-test.mjs --offline` now has 95 checks and all pass. `compare-views.mjs` still matches 168 of 168 views and the sidebar. 63 unit tests pass. Perspectives and favorites live in the plugin's settings, and the test left those exactly as they were.
+The Release build compiles, and holds none of the test code. It was not signed or opened.
+
+`scripts/window-test.mjs --offline` now has 100 checks and all pass. `compare-views.mjs` still matches 168 of 168 views and the sidebar. 63 unit tests pass. Perspectives and favorites live in the plugin's settings, and the test left those exactly as they were.
 
 **A bug found on the way:** shortcuts went by key position, and this Mac uses Colemak DHm, so D acted as S and so on. Letters now go by what they type, in any layout. The tests had the same mistake, and now press the key that really types each letter.
 
@@ -155,12 +188,12 @@ Built and tested together, because the sidebar, inspector and undo are shared.
 | Projects due in Upcoming, with their tasks | Upcoming. The triangle works here | Comparison |
 | Subtasks, breadcrumbs, triangles, notes | Lists | Comparison |
 | Inherited dates in italics, warning marker, dimming | Lists | Comparison |
-| Completing and cancelling with subtasks, one undo, the setting that turns the question off | Space, X | Live test. The setting itself was not switched off |
+| Completing and cancelling with subtasks, one undo, the setting that turns the question off | Space, X | Live test, with the setting on and off |
 | Recurring tasks | Space | Live test |
 | Select several, complete, move, cancel, delete, edit, add, open in Obsidian, undo | Keys, menus, right-click | Live test, except opening in Obsidian, which was checked in the plugin's test |
 | Changing keys, with a warning when two clash | Settings, Shortcuts | Laid out and looked at. Recording a key not tried |
 | Process Inbox: all eight actions, title box, what is under a task, skipping, linked project first | Z, or the toolbar | Live test |
-| Turn into project, new project from the move list | Process Inbox, right-click, M | Live test in Process Inbox. The M and right-click ways not tried |
+| Turn into project, new project from the move list | Process Inbox, right-click, M | Live test in Process Inbox and from M. Right-click does the same as M |
 | Warning when other tasks depend on one | Before turning it into a project | Live test |
 | Perspectives: query, group by, only available, live preview, errors | Editor window | Live test |
 | Favorites: add, remove, reorder | Star, right-click, drag | Live test, except the mouse |
@@ -174,15 +207,8 @@ Beyond the README: search (/), jump (⌘O), menu bar item, open at login and not
 | Edit Details (⌘↩) | Goes to the date fields in the same window, instead of the Tasks pop-up. ↩ then saves and moves |
 | Changes and turning into a project | Dates are saved to the task first. The title becomes the project's name |
 | Perspective changed elsewhere | Nothing is replaced until Save is pressed a second time |
-| Favorites | The app sends the whole list, so a favorite whose project no longer exists is dropped when the list changes |
-| Show on start day | The app follows this setting but has no switch for it, because the plugin's API has none. Change it in Purist's Upcoming |
-
-### What needs Nathan
-
-1. **An on-screen check of about 15 minutes**, when the Mac is free. It takes over the keyboard and screen: the global shortcut, the panel over full-screen apps and other Spaces, opening within 150 ms, the suggestion list's position, notifications, Obsidian starting without taking the focus, real dragging, recording a shortcut, the menu bar item and opening at login.
-2. **The plugin.** Branch `mac-app-api` is local, tested and not pushed. Merging and releasing it is Nathan's to do. Run the older end-to-end scripts first.
-3. **The rest of stage 7** in `SPEC.md`: the CLI on each Mac, the project template, then turning on changes to the real vault.
-4. **A bug in Purist 0.1.11, not fixed:** in Obsidian, the triangle beside a due project in Upcoming does nothing.
+| Favorites | The app sends the whole list. The plugin keeps any it did not show because the note is missing |
+| Show on start day | In the View menu. The plugin gained `settings.update` for it, which can change nothing else |
 
 ## Tools
 

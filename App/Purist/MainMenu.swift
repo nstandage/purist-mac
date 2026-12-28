@@ -50,7 +50,7 @@ enum MainMenu {
 			.separator(), Self.item(.move), Self.item(.goToProject), Self.item(.openInObsidian), .separator(), Self.item(.processInbox), .separator(), Self.item(.delete),
 		])
 		menu("Go", [Self.item(.inbox), Self.item(.upcoming), .separator(), Self.item(.jump), Self.item(.search)])
-		menu("View", [Self.item(.cleanUp), Self.item(.inspector), .separator(), item("Add to Favorites", #selector(MainWindowController.toggleFavorite(_:))), item("New Perspective…", #selector(MainWindowController.newPerspective(_:))), item("Edit Perspective…", #selector(MainWindowController.editPerspective(_:))), .separator(), item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]), item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
+		menu("View", [Self.item(.cleanUp), Self.item(.inspector), .separator(), item("Add to Favorites", #selector(MainWindowController.toggleFavorite(_:))), item("Show in Upcoming on Start Day", #selector(MainWindowController.toggleStartDay(_:))), item("New Perspective…", #selector(MainWindowController.newPerspective(_:))), item("Edit Perspective…", #selector(MainWindowController.editPerspective(_:))), .separator(), item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]), item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
 		menu("Window", [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), item("Zoom", #selector(NSWindow.performZoom(_:))), .separator(), item("Needs Attention", #selector(AppDelegate.showAttention))])
 		menu("Help", [])
 		return main

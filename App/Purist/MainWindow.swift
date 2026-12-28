@@ -245,6 +245,7 @@ extension MainWindowController {
 		return menu
 	}
 	@objc func toggleFavorite(_ sender: Any?) { if let f = Favorite(route) { AppModel.shared.lists.toggle(f) } }
+	@objc func toggleStartDay(_ sender: Any?) { if let s = snapshot { AppModel.shared.lists.setShowOnStartDay(!s.settings.showOnStartDay) } }
 	@objc func editPerspective(_ sender: Any?) { if case .perspective(let id) = route, let p = snapshot?.perspectives.first(where: { $0.id == id }) { PerspectiveEditor.shared.open(p) } }
 	@objc func newPerspective(_ sender: Any?) { PerspectiveEditor.shared.open(nil) }
 	@objc func turnIntoProject() {
@@ -262,6 +263,9 @@ extension MainWindowController: NSMenuItemValidation {
 			let f = Favorite(route)
 			item.title = f.map { snapshot?.isFavorite($0) == true } == true ? "Remove from Favorites" : "Add to Favorites"
 			return f != nil
+		case #selector(toggleStartDay):
+			item.state = snapshot?.settings.showOnStartDay == true ? .on : .off
+			return snapshot != nil
 		case #selector(editPerspective): if case .perspective = route { return true }; return false
 		default: return true
 		}

@@ -77,6 +77,9 @@ public final class Lists {
 	/// Adds a favorite at a place, or moves it there.
 	public func place(_ f: Favorite, at index: Int) { set { $0.favorites(placing: f, at: index) } }
 
+	/// Purist's own switch: tasks also show in Upcoming on the day they start.
+	public func setShowOnStartDay(_ on: Bool) { actions.change("settings.update", ["showOnStartDay": .bool(on)], title: "Show on start day", what: "Change settings", undoable: false) }
+
 	/// How many tasks a query finds, or what is wrong with it. Nil when Purist can't say now.
 	public func preview(_ query: String) async -> (count: Int, error: String?)? {
 		guard case .finished(let answer) = await store.bridge.read("perspectives.preview", ["query": .string(query)]) else { return nil }

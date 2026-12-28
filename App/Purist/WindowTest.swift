@@ -82,7 +82,7 @@ enum WindowTest {
 			let focus = (w.firstResponder as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSView : $0 } ?? w.firstResponder as? NSView
 			say(["title": w.title, "focus": focus?.accessibilityLabel() ?? "", "alerts": alerts, "rows": c.list.content.items.map(line), "selected": c.list.selectedRows.map(\.task.text),
 				"inspector": ["title": c.inspector.name.stringValue, "due": c.inspector.due.stringValue, "duePlaceholder": c.inspector.due.placeholderString ?? "", "note": c.inspector.note.string, "place": c.inspector.place.title, "status": c.inspector.status.titleOfSelectedItem ?? ""],
-				"undo": AppModel.shared.actions.undoSteps.map(\.label), "attention": AppModel.shared.outbox.attention.map { [$0.title, $0.reason ?? ""] }, "waiting": AppModel.shared.outbox.waiting.map(\.title), "favorites": AppModel.shared.store.snapshot?.favorites.map(\.name) ?? [], "perspectives": AppModel.shared.store.snapshot?.perspectives.map(\.name) ?? []])
+				"undo": AppModel.shared.actions.undoSteps.map(\.label), "attention": AppModel.shared.outbox.attention.map { [$0.title, $0.reason ?? ""] }, "waiting": AppModel.shared.outbox.waiting.map(\.title), "startDay": AppModel.shared.store.snapshot?.settings.showOnStartDay ?? false, "favorites": AppModel.shared.store.snapshot?.favorites.map(\.name) ?? [], "perspectives": AppModel.shared.store.snapshot?.perspectives.map(\.name) ?? []])
 			alerts = []
 		case "picture":
 			guard let view = w.contentView?.superview else { return }
@@ -126,6 +126,8 @@ enum WindowTest {
 		case "projectNamed":
 			// Answers the new-project form.
 			ProjectForm.answer = { a in var a = a; if s[1] != "" { a.name = s[1] }; a.area = s.count > 2 ? s[2] : nil; return a }
+		case "startDay": c.toggleStartDay(nil)
+		case "turnIntoProject": c.turnIntoProject()
 		case "favorite": AppModel.shared.lists.toggle(Favorite(c.route)!)
 		case "favoriteAt": AppModel.shared.lists.place(Favorite(c.route)!, at: Int(s[1])!)
 		case "perspective":

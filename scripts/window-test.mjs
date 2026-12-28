@@ -46,7 +46,8 @@ const original = notes();
 for (const p of Object.keys(mine)) if (original[p] !== undefined) throw new Error(`${p} already exists`);
 for (const f of ['outbox.json', 'typing.json']) if (existsSync(join(support, f)) && !['[]', '{}'].includes(readFileSync(join(support, f), 'utf8'))) throw new Error(`The dev app has something in ${f}. Clear it first.`);
 const accepts = await obsidian(`const s = app.plugins.plugins.purist.settings; const old = s.projectTemplateAcceptsAnswers; s.projectTemplateAcceptsAnswers = true; return old`);
-const kept = await obsidian(`const s = app.plugins.plugins.purist.settings; return JSON.stringify({ favorites: s.favorites, perspectives: s.perspectives })`);
+const asks = await obsidian(`return app.plugins.plugins.purist.settings.confirmSubtasks`);
+const kept = await obsidian(`const s = app.plugins.plugins.purist.settings; return JSON.stringify({ favorites: s.favorites, perspectives: s.perspectives, confirmSubtasks: s.confirmSubtasks, showOnStartDay: s.showOnStartDay })`);
 
 const text = (p) => readFileSync(join(vault, p), 'utf8');
 const lineWith = (p, t) => text(p).split('\n').find((l) => l.includes(t)) ?? '';
@@ -116,6 +117,9 @@ try {
 	await trip('Space completes, and the row stays ticked', [go(A), sel('ZZW plain'), key('space')], (n, w) => [/\[x\].*ZZW plain/.test(find(n[A], 'ZZW plain')) && w.rows.includes('ZZW plain (completed)') && w.selected[0] === 'ZZW plain', '']);
 	await trip('⌘K cleans it up', [go(A), sel('ZZW plain'), key('space'), settle, key('cmd+k')], (n, w) => [!w.rows.some((r) => r.includes('ZZW plain')), '']);
 	await trip('Space on a ticked task reopens it', [go(A), sel('ZZW plain'), key('space'), settle, key('space')], (n, w) => [n[A] === mine[A] && w.rows.includes('ZZW plain'), ''], 2);
+	await obsidian(`app.plugins.plugins.purist.settings.confirmSubtasks = false`);
+	await trip('with Purist’s question turned off, it does not ask', [go(A), sel('ZZW parent'), key('space')], (n, w) => [/\[x\]/.test(find(n[A], 'ZZW child')) && !w.alerts.length, '']);
+	await obsidian(`app.plugins.plugins.purist.settings.confirmSubtasks = ${JSON.stringify(asks)}`);
 	await trip('a parent asks, and closes what is under it', [go(A), sel('ZZW parent'), key('right'), sel('ZZW parent'), key('space')], (n, w) => [/\[x\]/.test(find(n[A], 'ZZW child')) && w.alerts[0].includes('and 1 subtask') && w.rows.includes('> ZZW child (completed)'), '']);
 	await trip('No leaves it alone', [go(A), ['no'], sel('ZZW parent'), key('space')], (n) => [n[A] === mine[A], ''], 0);
 	await trip('a repeating task leaves its next occurrence', [go(A), sel('ZZW weekly'), key('space')], (n, w) => [n[A].split('ZZW weekly').length === 3 && w.rows.includes('ZZW weekly') && w.rows.includes('ZZW weekly (completed)'), '']);
@@ -176,6 +180,10 @@ try {
 	await tidy('No to that warning leaves the task', [...z, at('ZZW in two'), ['no'], ['projectNamed', 'ZZW Made'], pk('cmd+shift+p'), settle, ['wait', '1'], ps], (n, w, all) => [!n[madeNote] && n[inbox] === mineIn && all[0].process === 'ZZW in two', JSON.stringify(all[0])]);
 	await tidy('⌘⇧N makes a project and moves the task into it', [...z, at(one), ['projectNamed', 'ZZW Made', 'ZZW Area'], pk('cmd+shift+n'), settle, ['wait', '2'], ps], (n, w, all) => [titles(n[madeNote] ?? '').startsWith('0 ZZW in one') && !n[inbox].includes('ZZW in one'), n[madeNote]]);
 
+	await tidy('M can turn one task into a new project', [['go', 'inbox'], sel('ZZW in three'), ['projectNamed', 'ZZW Made', 'ZZW Area'], key('m'), ['palette', 'no such project'], settle, ['wait', '2']], (n, w) => [!!n[madeNote] && !n[inbox].includes('ZZW in three') && w.title === 'ZZW Made', n[madeNote]]);
+	await tidy('and move several into one', [['go', 'inbox'], sel('ZZW in two', 'ZZW in three'), ['projectNamed', 'ZZW Made', 'ZZW Area'], key('m'), ['palette', 'no such project'], settle, ['wait', '2']], (n) => [titles(n[madeNote] ?? '') === '0 ZZW in two 0 ZZW in three' && !n[inbox].includes('ZZW in t'), n[madeNote]]);
+
+	await trip('the start day switch is Purist’s own', [['startDay'], settle, say, ['startDay'], settle], (n, w, all) => [all[0].startDay !== w.startDay, ''], 0);
 	// Favorites and perspectives, which Purist keeps in its settings. No undo.
 	const says = (w) => JSON.stringify({ favorites: w.favorites, perspectives: w.perspectives, title: w.title });
 	await trip('a project becomes a favorite, moves to the top and stops being one', [go(A), ['favorite'], settle, say, ['favoriteAt', '0'], settle, say, ['favorite'], settle], (n, w, all) => [all[0].favorites.at(-1) === 'ZZW One' && all[1].favorites[0] === 'ZZW One' && !w.favorites.includes('ZZW One') && w.favorites.length === all[0].favorites.length - 1, all.map(says).join()], 0);
@@ -201,8 +209,9 @@ try {
 			/\[x\]/.test(find(n[A], 'ZZW plain')) && all[0].alerts.some((a) => a.includes('Not while Obsidian')) && all[0].waiting.join() === 'ZZW plain' && all[0].rows.includes('ZZW plain (completed)') && /\[ \]/.test(find(n[A], 'ZZW parent')), JSON.stringify(all[0])]);
 	}
 } finally {
-	// No answer when the test Obsidian was restarted, which also put its settings back.
-	await Promise.race([obsidian(`const p = app.plugins.plugins.purist; p.settings.projectTemplateAcceptsAnswers = ${JSON.stringify(accepts)}; Object.assign(p.settings, ${kept}); await p.saveSettings()`).catch(() => {}), sleep(2000)]);
+	// Connected again, because --offline restarts the test Obsidian.
+	const back = (await connect().catch(() => cdp));
+	await Promise.race([((code) => back.evaluate(`await (async () => { ${code} })()`))(`const p = app.plugins.plugins.purist; p.settings.projectTemplateAcceptsAnswers = ${JSON.stringify(accepts)}; Object.assign(p.settings, ${kept}); await p.saveSettings()`).catch(() => {}), sleep(2000)]);
 	for (const p of Object.keys(mine)) rmSync(join(vault, p), { force: true });
 	const left = diff(original, notes());
 	for (const k of left) if (original[k] !== undefined) writeFileSync(join(vault, k), original[k]); else if (k.includes('ZZW')) rmSync(join(vault, k));
