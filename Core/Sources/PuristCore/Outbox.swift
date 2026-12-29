@@ -198,7 +198,7 @@ public final class Outbox {
 				if next != nil { later(item.id) }
 				return
 			}
-			await finish(item.id, request, await bridge.write(request, item.method, item.params, readOnly: false))
+			await finish(item.id, request, await bridge.write(request, item.method, item.params, readOnly: !allowed()))
 			if let still = items.first(where: { $0.id == item.id }), still.state == .waiting {
 				dropUnwaiting(.notSent(lastReason))
 				return later(item.id)

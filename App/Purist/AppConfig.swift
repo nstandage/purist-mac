@@ -24,8 +24,8 @@ enum AppConfig {
 				else { throw InstanceError("The test Obsidian is not set up. Run scripts/configure-dev.sh.") }
 				return try Instance.test(config)
 			}
-			// The real vault waits for stage 7 of the build spec. Until then this build makes no call at all.
-			throw InstanceError("This build is not ready to use with your vault yet.")
+			guard let vault else { throw InstanceError("Choose your vault in Settings.") }
+			return try Instance.real(vault: vault)
 		}.mapError { $0 as? InstanceError ?? InstanceError($0.localizedDescription) }
 	}
 }

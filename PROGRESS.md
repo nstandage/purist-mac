@@ -17,9 +17,9 @@ Everything that can be done without him is done, including the checks on screen 
 
 1. ~~Merge and release the plugin.~~ Done: 0.2.0, installed on the Mac Studio. The other Macs still need the update.
 2. **Turn on Obsidian's command line on each Mac.** It is on on the Mac Studio now.
-3. ~~Change the project template.~~ Done, below. Still to do: turn on "Project template accepts answers from the API" in Purist's settings.
-4. Then the app reads the real vault with changes off, and its views are compared with Purist's.
-5. **Turn on changes** in the app's Settings, retire the macro, and give the app ⌘⇧Space.
+3. ~~Change the project template and turn on its setting.~~ Done.
+4. ~~The app reads the real vault with changes off, compared with Purist.~~ Done 2026-12-28, below.
+5. **Turn on changes** in the app's Settings, retire the macro, and record ⌘⇧Space for quick add in Settings. It is set to none until then, so the macro and the app never both answer.
 6. **Three things to look at then**, because they could not be tried here: allow notifications when the real app asks, and see that one appears; quit Obsidian, add a task, and see that Obsidian starts without coming to the front; turn on Open at login and log in again.
 
 ### The project template change
@@ -220,6 +220,15 @@ What it found, all fixed:
 - **After a crash, macOS asked whether to reopen windows,** and quick add did not work until that was answered. It no longer asks.
 - **The + beside Perspectives moved away from the mouse,** so clicking it folded the section. It now follows the name.
 - **Looks:** the suggestion list cut off its first row and the area names, the sidebar was too narrow for "Upcoming", and the perspective editor hid its last option.
+
+## Stage 7, read-only (2026-12-28)
+
+The Release build is in `/Applications/Purist.app` on the Mac Studio, signed, with the real vault chosen, changes off and no quick-add shortcut.
+
+- **194 of 194 lists match Purist** (97 views, closed and fully opened, 484 rows), and so do the sidebar's counts, tags and projects.
+- **How:** Purist's own view code worked out each list inside the real Obsidian, through one read-only call to `obsidian-cli`, without touching the open tab. The app's side is what it lays out from its saved snapshot. Titles, order, depth, dimming, notes and headings were compared, not how rows are drawn. That was checked in the test vault.
+- **No file in the vault changed,** by checksum of all 440 files before and after.
+- **Changed in the app for this:** the real build no longer refuses every call and uses the vault chosen in Settings. Changing the vault needs the app to be opened again, and it says so. Each change also carries "read only" if changes are off at that moment, as well as not being sent. The Core tests pass. The live tests in `test-vault` were not run again, because starting the test Obsidian takes the focus.
 
 ## Tools
 

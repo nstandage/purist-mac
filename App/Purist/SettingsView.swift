@@ -106,7 +106,10 @@ struct SettingsView: View {
 		panel.canChooseDirectories = true
 		panel.canChooseFiles = false
 		panel.message = "Choose the folder of your Obsidian vault."
-		if panel.runModal() == .OK { preferences.vault = panel.url?.path }
+		guard panel.runModal() == .OK, let path = panel.url?.path, path != preferences.vault else { return }
+		do { _ = try Instance.real(vault: path) } catch { return Alerts.show("That can’t be used", error.localizedDescription) }
+		preferences.vault = path
+		Alerts.show("Quit and open Purist again", "It will use this vault from then on.")
 	}
 }
 
