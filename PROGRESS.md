@@ -16,7 +16,7 @@
 Everything that can be done without him is done, including the checks on screen (below). In this order:
 
 1. ~~Merge and release the plugin.~~ Done: 0.2.0, installed on the Mac Studio. The other Macs still need the update.
-2. **Turn on Obsidian's command line on each Mac.** It appears to be off on the Mac Studio.
+2. **Turn on Obsidian's command line on each Mac.** It is on on the Mac Studio now.
 3. ~~Change the project template.~~ Done, below. Still to do: turn on "Project template accepts answers from the API" in Purist's settings.
 4. Then the app reads the real vault with changes off, and its views are compared with Purist's.
 5. **Turn on changes** in the app's Settings, retire the macro, and give the app ⌘⇧Space.
