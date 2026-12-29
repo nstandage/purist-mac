@@ -166,9 +166,9 @@ Offline: the cached lists are readable. Only quick adds and completions queue; o
 
 Completed, cancelled or edited tasks **stay where they are** until ⌘K or leaving the view, even if they no longer belong. Completed show ticked; others that no longer belong show slightly faded. Space on a ticked task uncompletes it. Deleted tasks vanish at once. A refresh must keep these rows, the selection and any field being edited.
 
-### Bottom inspector
+### Side inspector
 
-A fixed panel along the bottom, always present; ⌥⌘I hides and shows it. Selecting never expands or moves rows.
+A panel down the right side; ⌥⌘I, the toolbar button or dragging its divider hides and shows it. One field per line, and the note takes the height that is left. Selecting never expands or moves rows.
 
 - **Task:** title, project, priority, start, due, scheduled, repeat, note, plus a go-to-project button.
 - **Several tasks:** differing values show "Multiple". Changing a field applies to all, with one ⌘Z. Title and note need a single selection.

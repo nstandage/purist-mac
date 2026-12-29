@@ -9,6 +9,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 	private(set) var route: Route = .inbox
 	private var open = OpenState()
 	let inspector = Inspector()
+	private lazy var side = NSSplitViewItem(inspectorWithViewController: inspector)
+	private var collapsing: NSKeyValueObservation?
 	/// Tasks changed here since the last clean-up.
 	private var touched: Set<TaskID> = []
 	private var current: ListContent?
@@ -28,25 +30,33 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		window.delegate = self
 
 		let content = NSViewController()
-		let stack = NSStackView(views: [banner, list.view, inspector.view])
+		let stack = NSStackView(views: [banner, list.view])
 		stack.orientation = .vertical
 		stack.spacing = 0
 		stack.alignment = .leading
 		for v in stack.arrangedSubviews { v.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
 		content.view = stack
 		content.addChild(list)
-		content.addChild(inspector)
-		inspector.view.isHidden = AppModel.shared.preferences.hidesInspector
 		let split = NSSplitViewController()
-		let side = NSSplitViewItem(sidebarWithViewController: sidebar)
-		side.minimumThickness = 220
+		let left = NSSplitViewItem(sidebarWithViewController: sidebar)
+		left.minimumThickness = 220
+		left.maximumThickness = 420
+		let middle = NSSplitViewItem(viewController: content)
+		middle.minimumThickness = 320
+		side.minimumThickness = 260
 		side.maximumThickness = 420
+		side.canCollapseFromWindowResize = false
+		split.addSplitViewItem(left)
+		split.addSplitViewItem(middle)
 		split.addSplitViewItem(side)
-		split.addSplitViewItem(NSSplitViewItem(viewController: content))
-		split.splitView.autosaveName = "main-split"
+		// Not "main-split": what was saved under that has two panes.
+		split.splitView.autosaveName = "main-split-inspector"
 		window.contentViewController = split
 		window.setContentSize(NSSize(width: 1000, height: 700))
 		window.center()
+		// Its fields are filled in even while it is shut.
+		inspector.loadViewIfNeeded()
+		side.isCollapsed = AppModel.shared.preferences.hidesInspector
 
 		let toolbar = NSToolbar(identifier: "main")
 		toolbar.delegate = self
@@ -77,6 +87,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 					+ MainWindowController.projects(typed, inbox: false, except: [path]) { d in if case .project(let to, _) = d { AppModel.shared.projects.update(path, ["parent": .string(to)]) } }
 			}
 		}
+		// Dragging the divider shuts or opens it too.
+		collapsing = side.observe(\.isCollapsed) { [weak self] _, _ in MainActor.assumeIsolated { self?.inspectorMoved() } }
 		window.onKey = { [weak self] in self?.key($0) ?? false }
 		observer = store.observe { [weak self] _ in self?.refresh() }
 		refresh()
@@ -122,13 +134,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 	}
 
 	var inspectorHidden: Bool {
-		get { inspector.view.isHidden }
+		get { side.isCollapsed }
 		set {
 			if newValue, inspector.focused != nil { focusList() }
-			inspector.view.isHidden = newValue
-			AppModel.shared.preferences.hidesInspector = newValue
-			inspect()
+			side.isCollapsed = newValue
+			// Now, not when the observer gets to it: a shortcut goes straight on to a field.
+			inspectorMoved()
 		}
+	}
+	private func inspectorMoved() {
+		if inspectorHidden, inspector.focused != nil { focusList() }
+		AppModel.shared.preferences.hidesInspector = inspectorHidden
+		inspect()
 	}
 	private func inspect() {
 		guard !inspectorHidden else { return }
@@ -251,7 +268,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
 	// MARK: Toolbar
 
-	func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .processInbox, .favorite, .newTask, .cleanUp, .inspector] }
+	func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .processInbox, .favorite, .newTask, .cleanUp, .inspectorTrackingSeparator, .flexibleSpace, .inspector] }
 	func toolbarAllowedItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(t) }
 	func toolbar(_ t: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
 		func make(_ c: Command, _ symbol: String) -> NSToolbarItem {
@@ -277,7 +294,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 			showStar()
 			return i
 		case .cleanUp: return make(.cleanUp, "sparkles")
-		case .inspector: return make(.inspector, "rectangle.bottomthird.inset.filled")
+		case .inspector: return make(.inspector, "sidebar.trailing")
 		default: return nil
 		}
 	}

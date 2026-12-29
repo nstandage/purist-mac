@@ -6,6 +6,8 @@ final class DayField: NSTextField {
 	let name: String
 	let label = NSTextField(labelWithString: "")
 	private(set) var shown = ""
+	/// Where something else already names the field: the label only says what is being typed, and hides otherwise.
+	var bare = false { didSet { explain() } }
 	init(_ name: String) {
 		self.name = name
 		super.init(frame: .zero)
@@ -30,17 +32,43 @@ final class DayField: NSTextField {
 	}
 	func explain() {
 		label.textColor = .secondaryLabelColor
-		label.stringValue = name
+		label.stringValue = bare ? "" : name
+		label.isHidden = bare && !isChanged
 		guard isChanged else { return }
+		let meaning: String
 		switch input {
-		case .day(let d): label.stringValue = "\(name): \(Day.short(d, today: Day.today(), weekday: true))"
-		case .none: label.stringValue = "\(name): none"
-		case .unreadable: label.stringValue = "\(name): not a date"; label.textColor = .systemRed
+		case .day(let d): meaning = Day.short(d, today: Day.today(), weekday: true)
+		case .none: meaning = "none"
+		case .unreadable: meaning = "not a date"; label.textColor = .systemRed
 		}
+		label.stringValue = bare ? meaning : "\(name): \(meaning)"
 	}
 }
 
-/// The panel along the bottom: the selected tasks, or the project.
+/// A line of the inspector: what it is on the left, the field on the right, and perhaps something under the field.
+private final class InspectorRow: NSStackView {
+	convenience init(_ title: String, _ field: NSView, _ under: NSView? = nil) {
+		let label = NSTextField(labelWithString: title)
+		label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+		label.textColor = .secondaryLabelColor
+		label.alignment = .right
+		label.widthAnchor.constraint(equalToConstant: 64).isActive = true
+		let right = NSStackView(views: [field] + (under.map { [$0] } ?? []))
+		right.orientation = .vertical
+		right.alignment = .leading
+		right.spacing = 2
+		right.detachesHiddenViews = true
+		for v in right.arrangedSubviews { v.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true }
+		self.init(views: [label, right])
+		spacing = 8
+		alignment = .top
+		// To the edge, or each field is only as wide as what is in it.
+		right.trailingAnchor.constraint(equalTo: trailingAnchor).isActive = true
+		label.firstBaselineAnchor.constraint(equalTo: field.firstBaselineAnchor).isActive = true
+	}
+}
+
+/// The panel down the right side: the selected tasks, or the project.
 @MainActor
 final class Inspector: NSViewController, NSTextFieldDelegate, NSTextViewDelegate {
 	enum Subject: Equatable { case nothing, tasks([TaskID]), project(String) }
@@ -55,7 +83,7 @@ final class Inspector: NSViewController, NSTextFieldDelegate, NSTextViewDelegate
 	private let noteScroll = NSScrollView(), noteLabel = NSTextField(labelWithString: "Note")
 	let status = TabPopUp(), sequential = TabButton(), area = TabPopUp(), parentProject = TabButton()
 	private let nothing = NSTextField(labelWithString: "Nothing selected")
-	private var stack: NSStackView!
+	private var form: NSStackView!
 	private var taskOnly: [NSView] = [], projectOnly: [NSView] = []
 	/// The text each field started from, so only what a person changed is sent.
 	private var nameWas = "", recurrenceWas = "", noteWas = ""
@@ -67,15 +95,6 @@ final class Inspector: NSViewController, NSTextFieldDelegate, NSTextViewDelegate
 	var onLeave: (() -> Void)?
 
 	override func loadView() {
-		func small(_ s: String) -> NSTextField { let l = NSTextField(labelWithString: s); l.font = .systemFont(ofSize: NSFont.smallSystemFontSize); l.textColor = .secondaryLabelColor; return l }
-		func column(_ label: NSTextField, _ f: NSView) -> NSStackView {
-			let s = NSStackView(views: [label, f])
-			s.orientation = .vertical
-			s.alignment = .leading
-			s.spacing = 3
-			f.widthAnchor.constraint(equalTo: s.widthAnchor).isActive = true
-			return s
-		}
 		for f in [name, recurrence] { f.isBezeled = true; f.bezelStyle = .roundedBezel; f.cell?.isScrollable = true; f.cell?.usesSingleLineMode = true }
 		for f in [name, due, start, scheduled, recurrence] { f.delegate = self }
 		name.setAccessibilityLabel("Title")
@@ -121,53 +140,41 @@ final class Inspector: NSViewController, NSTextFieldDelegate, NSTextViewDelegate
 		noteLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
 		noteLabel.textColor = .secondaryLabelColor
 
+		name.font = .systemFont(ofSize: 15, weight: .semibold)
+		name.cell?.lineBreakMode = .byTruncatingTail
+		for f in [due, start, scheduled] { f.bare = true }
+		for c in [name, place, priority, recurrence, status, area, parentProject, due, start, scheduled] as [NSControl] { c.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
+
 		let where_ = NSStackView(views: [place, go])
-		let priorityColumn = column(small("Priority"), priority), repeatColumn = column(small("Repeat"), recurrence), scheduledColumn = column(scheduled.label, scheduled)
-		let statusColumn = column(small("Status"), status), areaColumn = column(small("Area"), area), parentColumn = column(small("Parent"), parentProject), orderColumn = column(small("Order of tasks"), sequential)
-		let whereColumn = column(small("Project"), where_)
-		let titleColumn = column(small("Title"), name)
-		titleColumn.setHuggingPriority(.init(1), for: .horizontal)
-		name.setContentHuggingPriority(.init(1), for: .horizontal)
-		let top = NSStackView(views: [titleColumn, whereColumn])
-		top.distribution = .fill
-		top.spacing = 10
-		whereColumn.widthAnchor.constraint(equalToConstant: 200).isActive = true
-		let middle = NSStackView(views: [priorityColumn, statusColumn, column(start.label, start), column(due.label, due), scheduledColumn, repeatColumn, orderColumn, areaColumn, parentColumn])
-		middle.distribution = .fillEqually
-		middle.spacing = 8
-		let left = NSStackView(views: [top, middle])
-		left.orientation = .vertical
-		left.alignment = .leading
-		left.spacing = 8
-		for v in [top, middle] { v.widthAnchor.constraint(equalTo: left.widthAnchor).isActive = true }
-		let right = NSStackView(views: [noteLabel, noteScroll])
-		right.orientation = .vertical
-		right.alignment = .leading
-		right.spacing = 3
-		noteScroll.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
-		right.widthAnchor.constraint(greaterThanOrEqualToConstant: 150).isActive = true
-		stack = NSStackView(views: [left, right])
-		stack.alignment = .top
-		stack.spacing = 14
-		stack.detachesHiddenViews = true
-		stack.translatesAutoresizingMaskIntoConstraints = false
-		let share = right.widthAnchor.constraint(equalTo: stack.widthAnchor, multiplier: 0.28)
-		share.priority = .defaultHigh
-		share.isActive = true
-		noteScroll.heightAnchor.constraint(equalToConstant: 82).isActive = true
-		taskOnly = [whereColumn, priorityColumn, scheduledColumn, repeatColumn, right]
-		projectOnly = [statusColumn, orderColumn, areaColumn, parentColumn]
+		place.setContentHuggingPriority(.init(1), for: .horizontal)
+		// In the order they are read, which is also the order Tab takes.
+		let whereRow = InspectorRow("Project", where_), statusRow = InspectorRow("Status", status)
+		let startRow = InspectorRow("Start", start, start.label), dueRow = InspectorRow("Due", due, due.label)
+		let scheduledRow = InspectorRow("Scheduled", scheduled, scheduled.label), repeatRow = InspectorRow("Repeat", recurrence)
+		let priorityRow = InspectorRow("Priority", priority), orderRow = InspectorRow("Order", sequential)
+		let areaRow = InspectorRow("Area", area), parentRow = InspectorRow("Parent", parentProject)
+		form = NSStackView(views: [name, whereRow, statusRow, startRow, dueRow, scheduledRow, repeatRow, priorityRow, orderRow, areaRow, parentRow])
+		form.orientation = .vertical
+		form.alignment = .leading
+		form.spacing = 8
+		form.setCustomSpacing(14, after: name)
+		form.detachesHiddenViews = true
+		for v in form.arrangedSubviews { v.widthAnchor.constraint(equalTo: form.widthAnchor).isActive = true }
+		taskOnly = [whereRow, scheduledRow, repeatRow, priorityRow, noteLabel, noteScroll]
+		projectOnly = [statusRow, orderRow, areaRow, parentRow]
 		nothing.textColor = .tertiaryLabelColor
-		nothing.translatesAutoresizingMaskIntoConstraints = false
-		let line = NSBox()
-		line.boxType = .separator
-		line.translatesAutoresizingMaskIntoConstraints = false
 		let root = NSView()
-		for v in [line, stack!, nothing] { root.addSubview(v) }
+		for v in [form!, noteLabel, noteScroll, nothing] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
+		// The window runs under the toolbar, so the top is the safe area's.
+		let top = root.safeAreaLayoutGuide.topAnchor
+		// The note takes what is left, and gives way first in a very short window.
+		let tall = noteScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 80)
+		tall.priority = .defaultLow
 		NSLayoutConstraint.activate([
-			root.heightAnchor.constraint(equalToConstant: 128),
-			line.topAnchor.constraint(equalTo: root.topAnchor), line.leadingAnchor.constraint(equalTo: root.leadingAnchor), line.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-			stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 10), stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16), stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
+			form.topAnchor.constraint(equalTo: top, constant: 12), form.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12), form.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
+			noteLabel.topAnchor.constraint(equalTo: form.bottomAnchor, constant: 14), noteLabel.leadingAnchor.constraint(equalTo: form.leadingAnchor),
+			noteScroll.topAnchor.constraint(equalTo: noteLabel.bottomAnchor, constant: 4), noteScroll.leadingAnchor.constraint(equalTo: form.leadingAnchor), noteScroll.trailingAnchor.constraint(equalTo: form.trailingAnchor),
+			noteScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12), tall,
 			nothing.centerXAnchor.constraint(equalTo: root.centerXAnchor), nothing.centerYAnchor.constraint(equalTo: root.centerYAnchor),
 		])
 		view = root
@@ -194,8 +201,8 @@ final class Inspector: NSViewController, NSTextFieldDelegate, NSTextViewDelegate
 		case .tasks(let ids): tasks = ids.compactMap(actions.task)
 		case .project(let path): project = store.snapshot?.project(path)
 		}
-		stack.isHidden = tasks.isEmpty && project == nil
-		nothing.isHidden = !stack.isHidden
+		form.isHidden = tasks.isEmpty && project == nil
+		nothing.isHidden = !form.isHidden
 		taskOnly.forEach { $0.isHidden = tasks.isEmpty }
 		projectOnly.forEach { $0.isHidden = project == nil }
 		if !tasks.isEmpty { fill(tasks, busy) } else if let project { fill(project, busy) }
@@ -316,7 +323,7 @@ final class Inspector: NSViewController, NSTextFieldDelegate, NSTextViewDelegate
 	var fields: [NSView] {
 		let all: [NSView] = switch subject {
 		case .nothing: []
-		case .tasks: [name, place, priority, start, due, scheduled, recurrence, note]
+		case .tasks: [name, place, start, due, scheduled, recurrence, priority, note]
 		case .project: [name, status, start, due, sequential, area, parentProject]
 		}
 		return all.filter { ($0 as? NSControl)?.isEnabled ?? note.isEditable }
