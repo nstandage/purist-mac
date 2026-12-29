@@ -15,31 +15,16 @@
 
 Everything that can be done without him is done, including the checks on screen (below). In this order:
 
-1. **Merge and release the plugin**, then update it through BRAT. The work is on the local branch `mac-app-api`, not pushed.
+1. ~~Merge and release the plugin.~~ Done: 0.2.0, installed on the Mac Studio. The other Macs still need the update.
 2. **Turn on Obsidian's command line on each Mac.** It appears to be off on the Mac Studio.
-3. **Approve the project template change** below, make it in the real vault, and turn on "Project template accepts answers from the API" in Purist's settings.
+3. ~~Change the project template.~~ Done, below. Still to do: turn on "Project template accepts answers from the API" in Purist's settings.
 4. Then the app reads the real vault with changes off, and its views are compared with Purist's.
 5. **Turn on changes** in the app's Settings, retire the macro, and give the app ⌘⇧Space.
 6. **Three things to look at then**, because they could not be tried here: allow notifications when the real app asks, and see that one appears; quit Obsidian, add a task, and see that Obsidian starts without coming to the front; turn on Open at login and log in again.
 
 ### The project template change
 
-This is what the test vault's copy of `Templates/New Project.md` uses, and it is tested. The real one may have changed since it was copied, so only the top should be replaced, keeping its own status and area lists.
-
-- Add this first line inside the opening `<%*` block:
-
-```
-const answers = app.plugins.plugins.purist?.api?.takeProjectAnswers(tp.file.path(true));
-```
-
-- Put `answers ? answers.status :` before the status question, and `answers ? answers.area :` before the area question:
-
-```
-const status = answers ? answers.status : await tp.system.suggester([…as now…]);
-const area = answers ? answers.area : await tp.system.suggester([…as now…]);
-```
-
-Made by hand, a project still asks its questions as before.
+**Done by Nathan in the real vault, 2026-12-28**, and checked line by line. His template asked its questions inside the `status` and `area` lines, not in a block at the top as an earlier version of this file said. Both questions now sit in a `<%*` block above the properties and use the app's answers when there are any. Made by hand, a project should still ask its questions as before; not yet tried in the real vault. "Project template accepts answers from the API" is still off.
 
 ### A bug in Purist itself
 
