@@ -30,6 +30,14 @@ Everything that can be done without him is done, including the checks on screen 
 
 In Upcoming in Obsidian, clicking a due project's triangle does nothing (0.1.11, not fixed), though the README says it lists the project's tasks. `ViewState.content` never passes `isKeyOpen`, so it always stays closed. The Mac app does what the README says.
 
+## Updates with Sparkle (2026-12-28)
+
+- The Release build checks `appcast.xml` on the latest GitHub release. "Check for Updates…" is in the app menu. Purist Dev never updates.
+- **Release with `scripts/release.sh <version>`** from a clean `main`, on the Mac Studio. It raises the build number, signs, zips, writes the signed appcast, then publishes if `gh` is signed in and otherwise says what to upload.
+- **The private key is in the Mac Studio's login Keychain** and nowhere else. Without it installed copies cannot be updated. Never put it in the repo.
+- Releases are signed with the free Apple Development certificate and are not notarized, so a downloaded first install needs Open Anyway.
+- **Not tried yet:** an installed copy updating itself.
+
 ## Stage 0 results (2026-12-28)
 
 Nathan installed Xcode 16.4 and quit Obsidian, so the live checks were run.
@@ -240,6 +248,7 @@ The Release build is in `/Applications/Purist.app` on the Mac Studio, signed, wi
 | Plugin repo `scripts/test-env.sh` | Shared checks. Both scripts refuse the real `HOME`, the real profile, any vault that is not a test one, and socket paths that are too long |
 | `scripts/make-synthetic-vault.mjs` | Builds `.synthetic/` (git-ignored): 80 invented projects, 1,140 open tasks, 1,500 other notes |
 | `scripts/synthetic-env.sh` | Points the test scripts at the synthetic vault |
+| `scripts/release.sh` | Builds, signs and publishes a new version |
 | `scripts/build.sh`, `scripts/b.sh` | Build the app into `.build/`. `b.sh` prints only errors |
 | `scripts/make-icon.swift` | Makes every size of the app icon from `icons/purist-icon-v1.png`. Purist Dev keeps the plain icon |
 | `scripts/configure-dev.sh` | Points "Purist Dev" at the test Obsidian. Without it the app makes no calls |

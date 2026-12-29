@@ -1,4 +1,7 @@
 import AppKit
+#if !DEV
+import Sparkle
+#endif
 
 @MainActor
 enum MainMenu {
@@ -35,6 +38,13 @@ enum MainMenu {
 			item("Hide \(name)", #selector(NSApplication.hide(_:)), "h"), item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
 			item("Show All", #selector(NSApplication.unhideAllApplications(_:))), .separator(), item("Quit \(name)", #selector(NSApplication.terminate(_:)), "q"),
 		])
+		#if !DEV
+		if let updater = (NSApp.delegate as? AppDelegate)?.updater, let appMenu = main.items.first?.submenu {
+			let check = item("Check for Updates…", #selector(SPUStandardUpdaterController.checkForUpdates(_:)))
+			check.target = updater
+			appMenu.insertItem(check, at: 1)
+		}
+		#endif
 		menu("File", [
 			item("Quick Add…", #selector(AppDelegate.quickAdd)), Self.item(.newTask),
 			item("New Window", #selector(AppDelegate.openWindow), "n", [.command, .option]), item("New Tab", #selector(AppDelegate.newWindowForTab(_:)), "t"), .separator(),

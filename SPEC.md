@@ -8,7 +8,7 @@ Version 1. Owner: Nathan. Written 2026-12-28 against Purist plugin 0.1.11.
 
 A native macOS app with everything the Purist Obsidian plugin does, plus a fast global quick-add panel. It replaces a Keyboard Maestro macro (`reference/Obsidian Quick Capture.kmmacros`), which is slow and omits `ongoing` projects.
 
-For Nathan only for now. No distribution, sandboxing or notarizing. Others may use it later, so folders, headings, property names and statuses come from settings, never from code.
+For Nathan only for now. No sandboxing or notarizing. Releases go to GitHub and installed copies update themselves with Sparkle (`scripts/release.sh`). Others may use it later, so folders, headings, property names and statuses come from settings, never from code.
 
 ```
 Purist.app (Swift) -> Obsidian CLI `eval` -> Purist plugin bridge -> Tasks plugin -> vault
@@ -18,13 +18,13 @@ Purist.app (Swift) -> Obsidian CLI `eval` -> Purist plugin bridge -> Tasks plugi
 
 | Path | What |
 |---|---|
-| `~/Developer/Purist-mac` | This app. Private, local git, no remote unless Nathan asks |
+| `~/Developer/Purist-mac` | This app. **Public repo** (`nstandage/purist-mac`) |
 | `~/Developer/Purist---Obsidian-Tasks` | The plugin. **Public repo.** Read its `AGENTS.md` and `README.md` first |
 | `~/Developer/Purist-backend` | Go server for a future iOS app. Read for reference; do not change. `purist-backend-spec.md` sections 4 and 6-9 and `internal/bridge` show the client side of the bridge |
 
 ### Not in scope
 
-iOS app, Go server, distribution, widgets, due-date reminders, a completed-task browser, managing areas, several vaults at once.
+iOS app, Go server, notarized distribution, widgets, due-date reminders, a completed-task browser, managing areas, several vaults at once.
 
 ## 2. Rules that must always hold
 

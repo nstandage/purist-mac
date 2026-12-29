@@ -1,11 +1,18 @@
 import AppKit
 import PuristCore
+#if !DEV
+import Sparkle
+#endif
 import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 	private(set) var windows: [MainWindowController] = []
 	private var settingsWindow: NSWindow?
+	#if !DEV
+	/// Checks GitHub for a newer release. Purist Dev never updates itself.
+	let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+	#endif
 
 	func applicationWillFinishLaunching(_ notification: Notification) {
 		// Curly quotes and long dashes would break queries and change what goes in notes.
