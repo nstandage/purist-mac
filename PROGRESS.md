@@ -19,7 +19,7 @@ Everything that can be done without him is done, including the checks on screen 
 2. **Turn on Obsidian's command line on each Mac.** It is on on the Mac Studio now.
 3. ~~Change the project template and turn on its setting.~~ Done.
 4. ~~The app reads the real vault with changes off, compared with Purist.~~ Done 2026-12-28, below.
-5. **Turn on changes** in the app's Settings, retire the macro, and record ⌘⇧Space for quick add in Settings. It is set to none until then, so the macro and the app never both answer.
+5. ~~Turn on changes~~ (on since 2026-12-28), retire the macro, and record ⌘⇧Space for quick add in Settings. It is set to none until then, so the macro and the app never both answer.
 6. **Three things to look at then**, because they could not be tried here: allow notifications when the real app asks, and see that one appears; quit Obsidian, add a task, and see that Obsidian starts without coming to the front; turn on Open at login and log in again.
 
 ### The project template change
@@ -241,6 +241,7 @@ The Release build is in `/Applications/Purist.app` on the Mac Studio, signed, wi
 | `scripts/make-synthetic-vault.mjs` | Builds `.synthetic/` (git-ignored): 80 invented projects, 1,140 open tasks, 1,500 other notes |
 | `scripts/synthetic-env.sh` | Points the test scripts at the synthetic vault |
 | `scripts/build.sh`, `scripts/b.sh` | Build the app into `.build/`. `b.sh` prints only errors |
+| `scripts/make-icon.swift` | Makes every size of the app icon from `icons/purist-icon-v1.png`. Purist Dev keeps the plain icon |
 | `scripts/configure-dev.sh` | Points "Purist Dev" at the test Obsidian. Without it the app makes no calls |
 | `scripts/compare-views.mjs` | Compares every view in the app with Purist's screen |
 | `scripts/quick-add-test.mjs` | Live quick-add test. `--with-obsidian-restarts` also quits and kills the test Obsidian |
