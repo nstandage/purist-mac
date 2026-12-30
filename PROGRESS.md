@@ -238,6 +238,15 @@ The Release build is in `/Applications/Purist.app` on the Mac Studio, signed, wi
 - **No file in the vault changed,** by checksum of all 440 files before and after.
 - **Changed in the app for this:** the real build no longer refuses every call and uses the vault chosen in Settings. Changing the vault needs the app to be opened again, and it says so. Each change also carries "read only" if changes are off at that moment, as well as not being sent. The Core tests pass. The live tests in `test-vault` were not run again, because starting the test Obsidian takes the focus.
 
+## Toolbar search, clickable links, quick add while hidden (2026-12-29)
+
+- **Quick add brought up the main window** when the app was hidden with ⌘H: macOS brings a hidden app back when it shows any window that can hide. Quick add, its suggestions and Needs Attention now can't be hidden, so the app stays hidden. `"Purist Dev" --hidden` checks it, and shows windows for a moment.
+- **Links did nothing** for two reasons. The table kept every click on a title to itself. And `ui.open` needs a note's whole path, while a link has only its name. The app now finds the file by looking through the names in the vault (`NoteFinder`), taking a note beside the task first, then the one with the shortest path.
+- **Search** is in the toolbar. In a narrow window it is an icon, and / opens it out. The old search box is only used if the toolbar has no room for either. Not looked at on screen: where the results appear, and the pointing hand over links.
+- Links in the inspector's note field are still plain text.
+- **A project's name** is selected on arriving and whenever none of its tasks are, until an empty place is clicked. The inspector shows the project exactly while it is selected.
+- **Upcoming** lists scheduled days. That is the plugin's rule (`upcomingSections`), so it needs plugin 0.2.1. A task due later is listed on both days. Once the scheduled day has passed, the task is under Today.
+
 ## Tools
 
 | Script | Does |

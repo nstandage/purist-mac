@@ -12,6 +12,9 @@ final class SidebarNode: NSObject {
 
 final class SidebarOutline: NSOutlineView {
 	var makeMenu: ((Int) -> NSMenu?)?
+	/// It got the keyboard.
+	var onFocus: (() -> Void)?
+	override func becomeFirstResponder() -> Bool { defer { DispatchQueue.main.async { [weak self] in self?.onFocus?() } }; return super.becomeFirstResponder() }
 	override func menu(for event: NSEvent) -> NSMenu? {
 		let at = row(at: convert(event.locationInWindow, from: nil))
 		return at < 0 ? nil : makeMenu?(at)

@@ -18,6 +18,8 @@ final class SuggestionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 		window.backgroundColor = .clear
 		window.hasShadow = true
 		window.hidesOnDeactivate = false
+		// Or it would bring a hidden app back from under quick add.
+		window.canHide = false
 		window.isReleasedWhenClosed = false
 		window.level = .popUpMenu
 		window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -47,14 +49,15 @@ final class SuggestionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 		window.contentView = back
 	}
 
-	func show(_ new: [Item], under view: NSView) {
+	func show(_ new: [Item], under view: NSView, minWidth: CGFloat = 0) {
 		items = new
 		// At once: anything below that lays out the table must not ask for rows that are gone.
 		table.reloadData()
 		guard !new.isEmpty, let parent = view.window else { return close() }
 		let below = parent.convertToScreen(view.convert(view.bounds, to: nil))
 		let height = CGFloat(min(new.count, 9)) * 24
-		var frame = NSRect(x: below.minX, y: below.minY - height - 3, width: below.width, height: height)
+		var frame = NSRect(x: below.minX, y: below.minY - height - 3, width: max(below.width, minWidth), height: height)
+		if let screen = parent.screen { frame.origin.x = max(screen.visibleFrame.minX, min(frame.minX, screen.visibleFrame.maxX - frame.width)) }
 		if let screen = parent.screen, frame.minY < screen.visibleFrame.minY { frame.origin.y = below.maxY + 3 }
 		window.setFrame(frame, display: true)
 		// The rows are made after the window has its size, and leave room for a scroll bar that is always there.

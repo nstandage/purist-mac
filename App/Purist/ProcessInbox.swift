@@ -88,7 +88,11 @@ final class ProcessInbox: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTab
 		details.distribution = .fillEqually
 		details.spacing = 8
 
-		children.perform = { [weak self] in if let part = $0 as? TextPart { self?.close(); AppModel.shared.open(part) } }
+		children.perform = { [weak self] part in
+			let note = self?.current.flatMap { self?.actions.task($0) }?.ref.path ?? ""
+			self?.close()
+			AppModel.shared.open(part, from: note)
+		}
 		children.translatesAutoresizingMaskIntoConstraints = false
 		childScroll.documentView = children
 		childScroll.hasVerticalScroller = true

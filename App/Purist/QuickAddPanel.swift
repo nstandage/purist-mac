@@ -82,6 +82,8 @@ final class QuickAddPanel: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTe
 		window.isFloatingPanel = true
 		window.level = .floating
 		window.hidesOnDeactivate = false
+		// Showing any window that can hide brings a hidden app back, with its main window.
+		window.canHide = false
 		window.becomesKeyOnlyIfNeeded = false
 		window.isReleasedWhenClosed = false
 		window.animationBehavior = .none

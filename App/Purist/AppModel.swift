@@ -114,7 +114,11 @@ final class AppModel {
 		}
 	}
 
+	/// Tests are told what would be opened, and nothing is.
+	var opened: ((String) -> Void)?
+
 	func openInObsidian(_ path: String, line: Int? = nil) {
+		if let opened { return opened(path) }
 		Task {
 			let params: JSONValue = ["path": .string(path), "line": line.map { .number(Double($0)) } ?? .null]
 			switch await bridge.read("ui.open", params) {
@@ -125,21 +129,30 @@ final class AppModel {
 		}
 	}
 
-	/// Opens a link from a task: a note in Obsidian, or a web address in the browser.
-	func open(_ part: TextPart) {
+	/// Opens a link from a task: a project here, another note in Obsidian, or an address in the browser.
+	/// - Parameter source: the note the link is in.
+	func open(_ part: TextPart, from source: String) {
 		guard let target = part.target else { return }
 		if part.kind == .url {
-			if let url = URL(string: target) { NSWorkspace.shared.open(url) }
+			guard let url = URL(string: target) else { return Alerts.show("That link could not be opened.", target) }
+			if let opened { return opened(target) }
+			if !NSWorkspace.shared.open(url) { Alerts.show("That link could not be opened.", target) }
 			return
 		}
-		let name = Snapshot.note(target)
-		guard let snapshot = store.snapshot else { return }
-		// A project is shown here. Purist resolves any other link itself.
-		if let project = snapshot.project(linkedTo: target) {
-			(NSApp.mainWindow?.windowController as? MainWindowController)?.go(.project(project.path))
+		if !Snapshot.note(target).isEmpty, let project = store.snapshot?.project(linkedTo: target) {
+			window?.go(.project(project.path))
 			return
 		}
-		openInObsidian(name.hasSuffix(".md") ? name : "\(name).md")
+		let vault = bridge.instance.vault
+		Task {
+			let (empty, path) = await Task.detached {
+				let files = NoteFinder.files(in: vault)
+				return (files.isEmpty, NoteFinder.find(target, from: source, among: files))
+			}.value
+			if empty { return Alerts.show("Your vault could not be read.", "Allow Purist to use its folder in System Settings, Privacy & Security, Files and Folders.") }
+			guard let path else { return Alerts.show("That note could not be found.", "There is no “\(Snapshot.note(target))” in the vault.") }
+			openInObsidian(path)
+		}
 	}
 }
 

@@ -114,7 +114,7 @@ Undo history lives in memory, so it is lost when Obsidian restarts. Say so when 
 
 ### Panel
 
-- Global shortcut, default **⌘⇧Space**, changeable. Opens a floating panel without bringing up the main window, over any Space, including full-screen apps.
+- Global shortcut, default **⌘⇧Space**, changeable. Opens a floating panel without bringing up the main window, even while the app is hidden (⌘H), over any Space, including full-screen apps.
 - **Stays in front until added or dismissed**, so Nathan can copy from other apps and paste in. The shortcut refocuses it.
 - Opens instantly from the cached snapshot.
 - All fields always visible, in this Tab order: **Task, Project, Start, Due, Scheduled, Repeat, Note, Priority, Flag**. Task is focused on open.
@@ -162,6 +162,8 @@ Match the plugin's behaviour and use its README as the checklist: sidebar (Inbox
 
 Offline: the cached lists are readable. Only quick adds and completions queue; other actions are disabled with the reason.
 
+The name of the project or view is above the list, not in the toolbar. A project's name can be selected, by clicking it or with ↑ from the first task, and the inspector then shows the project. Clicking an empty place deselects everything. D, S, E and ⇧A act on it. The toolbar is one bar across the window: the sidebar button, and in Upcoming its view settings, on the left, and everything else on the right. Links in titles and notes open with a click: a project here, any other note in Obsidian, an address in the browser.
+
 ### Rows stay put
 
 Completed, cancelled or edited tasks **stay where they are** until ⌘K or leaving the view, even if they no longer belong. Completed show ticked; others that no longer belong show slightly faded. Space on a ticked task uncompletes it. Deleted tasks vanish at once. A refresh must keep these rows, the selection and any field being edited.
@@ -172,7 +174,7 @@ A panel down the right side; ⌥⌘I, the toolbar button or dragging its divider
 
 - **Task:** title, project, priority, start, due, scheduled, repeat, note, plus a go-to-project button.
 - **Several tasks:** differing values show "Multiple". Changing a field applies to all, with one ⌘Z. Title and note need a single selection.
-- **Project** (selected in the sidebar, or a project view with no task selected): name, status, start, due, sequential, area, parent.
+- **Project** (selected in the sidebar or by its name above the list): name, status, start, due, sequential, area, parent.
 
 ### Creating tasks
 
@@ -212,7 +214,7 @@ Onto a project or Inbox moves them. Within a project or Inbox view, dragging reo
 | Tab | Cycle sidebar, list, inspector |
 | 1 / 2 / 3-9 | Inbox / Upcoming / favorites in order |
 | ⌘O | Jump to a project, tag or perspective |
-| / | Search open tasks, go to where the result lives and select it |
+| / | Go to the search field in the toolbar: search open tasks, go to where the result lives and select it |
 | A | Go to the task's project |
 | ⇧A | Open its note in Obsidian |
 | D / S / ⇧S | Due / start / scheduled |

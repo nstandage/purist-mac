@@ -57,6 +57,8 @@ final class Attention: NSObject, UNUserNotificationCenterDelegate {
 			w.title = "Needs Attention"
 			w.isFloatingPanel = true
 			w.hidesOnDeactivate = false
+			// It must not bring a hidden app back.
+			w.canHide = false
 			w.setContentSize(NSSize(width: 520, height: 380))
 			w.isReleasedWhenClosed = false
 			w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]

@@ -2,9 +2,9 @@
 // the notes in test-vault after each action and after its undo. Makes its own notes and removes them.
 //   node scripts/window-test.mjs [name of one check]
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const support = join(homedir(), 'Library/Application Support/com.nathanstandage.purist.dev');
 const { vault } = JSON.parse(readFileSync(join(support, 'dev-instance.json'), 'utf8'));
@@ -35,12 +35,16 @@ function notes(dir = vault, out = {}) {
 const diff = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
 
 const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const A = '4. Projects/ZZW One.md', B = '4. Projects/ZZW Two.md', C = '4. Projects/ZZW Three.md';
+const A = '4. Projects/ZZW One.md', B = '4. Projects/ZZW Two.md', C = '4. Projects/ZZW Three.md', D = '4. Projects/ZZW Links.md';
+const pageFolder = '6. Lists/ZZW Folder', page = `${pageFolder}/ZZW Page.md`;
+const web = 'ZZW site https://example.com/a?b=1', wiki = 'ZZW page [[ZZW Page|a page]]', long = `ZZW long ${'many words that wrap '.repeat(12)}[[ZZW Page]]`;
 const front = (extra = '') => `---\nstatus: active\narea: "[[ZZW Area]]"\n${extra}sequential: false\n---\n## Actions\n`;
 const mine = {
 	[A]: `${front()}- [ ] #task ZZW parent 📅 ${day(0)}\n\t- [ ] #task ZZW child\n\t\t- deep note\n\t- a note\n- [ ] #task ZZW weekly 🔁 every week 📅 ${day(0)}\n- [ ] #task ZZW plain\n- [ ] #task ZZW last\n\n## Notes\nSee [[ZZW Two]].\n`,
 	[B]: `${front('parent: "[[ZZW One]]"\n')}- [ ] #task ZZW other\n\n## Notes\n`,
 	[C]: `${front()}\n## Notes\n`,
+	[D]: `${front()}- [ ] #task ${web}\n- [ ] #task ${wiki}\n- [ ] #task ${long}\n- [ ] #task ZZW to [[ZZW Two]]\n- [ ] #task ZZW gone [[ZZW Nowhere]]\n- [ ] #task ZZW noted\n\t- see [[ZZW Page#Part]]\n- [ ] #task ZZW planned ⏳ ${day(2)} 📅 ${day(4)}\n- [ ] #task ZZW starts 🛫 ${day(2)}\n\n## Notes\n`,
+	[page]: 'A page.\n',
 };
 const original = notes();
 for (const p of Object.keys(mine)) if (original[p] !== undefined) throw new Error(`${p} already exists`);
@@ -48,6 +52,7 @@ for (const f of ['outbox.json', 'typing.json']) if (existsSync(join(support, f))
 const accepts = await obsidian(`const s = app.plugins.plugins.purist.settings; const old = s.projectTemplateAcceptsAnswers; s.projectTemplateAcceptsAnswers = true; return old`);
 const asks = await obsidian(`return app.plugins.plugins.purist.settings.confirmSubtasks`);
 const kept = await obsidian(`const s = app.plugins.plugins.purist.settings; return JSON.stringify({ favorites: s.favorites, perspectives: s.perspectives, confirmSubtasks: s.confirmSubtasks, showOnStartDay: s.showOnStartDay })`);
+await obsidian(`app.plugins.plugins.purist.settings.showOnStartDay = false`);
 
 const text = (p) => readFileSync(join(vault, p), 'utf8');
 const lineWith = (p, t) => text(p).split('\n').find((l) => l.includes(t)) ?? '';
@@ -108,7 +113,7 @@ const find = (t, s) => t.split('\n').find((l) => l.includes(s)) ?? '';
 const titles = (t) => t.split('\n').filter((l) => /- \[.\]/.test(l)).map((l) => `${l.match(/^\t*/)[0].length}${l.match(/\[(.)\]/)[1]}${l.match(/ZZW [\w ]*\w/)?.[0]}`).join(' ');
 
 try {
-	for (const [p, t] of Object.entries(mine)) writeFileSync(join(vault, p), t);
+	for (const [p, t] of Object.entries(mine)) { mkdirSync(dirname(join(vault, p)), { recursive: true }); writeFileSync(join(vault, p), t); }
 	const inbox = '6. Lists/Inbox.md';
 	writeFileSync(join(vault, inbox), `${original[inbox].replace(/\n*$/, '\n')}- [ ] #task ZZW in one [[ZZW Three]] 📅 ${day(1)}\n\t- [ ] #task ZZW under\n\t- in note\n- [ ] #task ZZW in two 🆔 zzwtwo\n- [ ] #task ZZW in three ⛔ zzwtwo\n`);
 	const mineIn = text(inbox);
@@ -145,7 +150,25 @@ try {
 	await trip('dragging reorders at once', [go(A), ['drop', 'ZZW last', 'before', 'ZZW plain']], (n, w) => [titles(n[A]).endsWith('ZZW last 0 ZZW plain') && w.rows.indexOf('ZZW last') < w.rows.indexOf('ZZW plain'), titles(n[A])]);
 	await trip('dragging onto a task nests it', [go(A), ['drop', 'ZZW last', 'under', 'ZZW plain']], (n) => [titles(n[A]).endsWith('0 ZZW plain 1 ZZW last'), titles(n[A])]);
 	await trip('A goes to the project and selects the task', [['go', 'upcoming'], sel('ZZW weekly'), key('a')], (n, w) => [w.title === 'ZZW One' && w.selected[0] === 'ZZW weekly', ''], 0);
-	await trip('/ finds a subtask and opens what it is under', [['go', 'inbox'], ['key', 'slash'], ['palette', 'zzw chi']], (n, w) => [w.title === 'ZZW One' && w.selected[0] === 'ZZW child', ''], 0);
+	const pic = (name) => (process.env.PICTURES ? [['picture', join(process.env.PICTURES, `${name}.png`)]] : []);
+	await trip('search: / goes to the search field, which finds a subtask and opens what it is under', [['go', 'inbox'], key('slash'), ['search', 'zzw chi'], say, key('return')], (n, w, all) => [all[0].focus === 'Search tasks' && all[0].found.join() === 'ZZW child' && w.title === 'ZZW One' && w.selected[0] === 'ZZW child' && w.searching === '' && w.focus === 'Tasks', JSON.stringify(all)], 0);
+	await trip('search: ↓ picks the next one, and Esc clears it', [['go', 'inbox'], key('slash'), ['search', 'zzw pla'], key('esc'), say, key('slash'), ['search', 'zzw p'], say, key('down'), key('return')], (n, w, all) => [all[0].searching === '' && !all[0].found.length && all[0].focus === 'Tasks' && all[0].title === 'Inbox' && w.selected[0] === all[1].found[1], JSON.stringify(all)], 0);
+	await trip('search: what was found goes away with the window, and ↓ brings it back', [['go', 'inbox'], key('slash'), ['search', 'zzw chi'], ['leave'], say, key('down')], (n, w, all) => [!all[0].found.length && all[0].searching === 'zzw chi' && w.found.join() === 'ZZW child', JSON.stringify(all)], 0);
+	await trip('search: / works in the narrowest window', [['go', 'inbox'], ['narrow', '620'], ['wait', '0.3'], key('slash'), ['wait', '0.5'], ['search', 'zzw chi'], say, ...pic('search-narrow'), key('return')], (n, w, all) => [all[0].focus === 'Search tasks' && all[0].found.join() === 'ZZW child' && w.title === 'ZZW One', JSON.stringify(all)], 0);
+	await trip('links: a web address opens', [go(D), ['click', 'link', web]], (n, w) => [w.opened.join() === 'https://example.com/a?b=1' && !w.selected.length, ''], 0);
+	await trip('links: a note in any folder opens by its name', [go(D), ['click', 'link', wiki]], (n, w) => [w.opened.join() === page && !w.alerts.length, ''], 0);
+	await trip('links: on the last line of a long title', [go(D), ['click', 'end', long], ...pic('links')], (n, w) => [w.opened.join() === page, ''], 0);
+	await trip('links: in a note under a task', [go(D), sel('ZZW noted'), key('right'), ['click', 'note', 'ZZW noted']], (n, w) => [w.opened.join() === page, ''], 0);
+	await trip('links: a project is shown here', [go(D), ['click', 'link', 'ZZW to [[ZZW Two]]']], (n, w) => [w.title === 'ZZW Two' && w.heading === 'ZZW Two' && !w.opened.length, ''], 0);
+	await trip('links: a note that is not there says so', [go(D), ['click', 'link', 'ZZW gone [[ZZW Nowhere]]']], (n, w) => [!w.opened.length && w.alerts[0]?.includes('ZZW Nowhere'), ''], 0);
+	await trip('links: a click on the rest of the title goes to the table, which selects', [go(D), ['click', 'text', web]], (n, w) => [w.clicked === 'TaskTable' && !w.opened.length, ''], 0);
+	await trip('title: a click selects the project, and its fields can be edited from there', [go(C), go(A), sel('ZZW plain'), say, ['clickTitle'], say, key('d'), type('+5'), key('return')], (n, w, all) => [!all[0].titleSelected && all[1].titleSelected && all[1].focus === 'Tasks' && all[1].inspector.title === 'ZZW One' && n[A].includes(`due: ${day(5)}`) && w.titleSelected && w.focus === 'Tasks', JSON.stringify(all)]);
+	await trip('title: ↑ from the first task reaches it, and ↓ goes back', [go(A), sel('ZZW parent'), key('up'), say, key('up'), say, key('down'), say, key('down')], (n, w, all) => [all[0].titleSelected && all[0].inspector.title === 'ZZW One' && all[1].titleSelected && all[2].selected.join() === 'ZZW parent' && !all[2].titleSelected && w.selected.join() === 'ZZW weekly', JSON.stringify(all)], 0);
+	await trip('title: E goes to its name, and ⇧A opens its note', [go(A), ['clickTitle'], key('shift+a'), say, key('e')], (n, w, all) => [all[0].opened.join() === A && w.focus === 'Title', JSON.stringify(all)], 0);
+	await trip('title: a click on an empty place deselects everything, and the keys start again from there', [go(A), sel('ZZW plain'), ['clickEmpty'], settle, say, settle, key('up'), say, ['clickEmpty'], settle, key('down')], (n, w, all) => [!all[0].selected.length && !all[0].titleSelected && all[0].emptyInspector && all[1].titleSelected && !all[1].emptyInspector && w.selected.join() === 'ZZW parent', JSON.stringify(all)], 0);
+	await trip('title: and in a project with no tasks', [go(C), say, ['clickEmpty'], settle, say, ['sidebar', C], settle], (n, w, all) => [all[0].titleSelected && !all[1].titleSelected && all[1].emptyInspector && w.titleSelected, JSON.stringify(all)], 0);
+	await trip('title: other views have nothing to select', [['go', 'inbox'], ['clickTitle'], ['banner', 'A line above it.'], ...pic('header-banner'), go(A), ['clickTitle'], ['narrow', '820'], ...pic('header-narrow'), ['go', 'inbox']], (n, w) => [!w.titleSelected && w.heading === 'Inbox', ''], 0);
+	await trip('Upcoming: planned days are listed, and its button shows start dates', [go(A), ['upcomingMenu'], ['go', 'upcoming'], ['upcomingMenu'], say, ...pic('upcoming'), ['upcomingMenu', 'press'], settle, ['upcomingMenu'], say, ['upcomingMenu', 'press'], settle], (n, w, all) => [!all[0].shown && all[1].shown && all[1].items[0] === 'Show Start Dates' && all[2].rows.filter((r) => r === 'ZZW planned').length === 2 && !all[2].rows.includes('ZZW starts') && all[4].items[0] === 'Show Start Dates on' && all[5].rows.includes('ZZW starts') && !w.rows.includes('ZZW starts'), JSON.stringify(all)], 0);
 	await trip('⌘O jumps', [['go', 'inbox'], key('cmd+o'), ['palette', 'zzw two']], (n, w) => [w.title === 'ZZW Two', ''], 0);
 	await trip('Esc and Tab move between the areas', [go(A), sel('ZZW plain'), key('tab'), say, key('esc'), say, key('esc')], (n, w, all) => [all[0].focus === 'Title' && all[1].focus === 'Tasks' && w.focus === 'Sidebar', JSON.stringify(all.map((x) => x.focus))], 0);
 	await trip('two quick changes in a row both land', [go(A), sel('ZZW plain'), key('f'), key('x'), sel('ZZW last'), key('space')], (n) => [/\[-\].*⏫/.test(find(n[A], 'ZZW plain')) && /\[x\]/.test(find(n[A], 'ZZW last')), ''], 3);
@@ -213,6 +236,7 @@ try {
 	const back = (await connect().catch(() => cdp));
 	await Promise.race([((code) => back.evaluate(`await (async () => { ${code} })()`))(`const p = app.plugins.plugins.purist; p.settings.projectTemplateAcceptsAnswers = ${JSON.stringify(accepts)}; Object.assign(p.settings, ${kept}); await p.saveSettings()`).catch(() => {}), sleep(2000)]);
 	for (const p of Object.keys(mine)) rmSync(join(vault, p), { force: true });
+	if (existsSync(join(vault, pageFolder)) && !readdirSync(join(vault, pageFolder)).length) rmdirSync(join(vault, pageFolder));
 	const left = diff(original, notes());
 	for (const k of left) if (original[k] !== undefined) writeFileSync(join(vault, k), original[k]); else if (k.includes('ZZW')) rmSync(join(vault, k));
 	console.log(`${passed} passed, ${failures.length} failed.${left.length ? ` Put back: ${left.join(', ')}` : ' The vault is as it was.'}`);

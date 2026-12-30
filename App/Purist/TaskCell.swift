@@ -5,7 +5,8 @@ import PuristCore
 final class LinkLabel: NSTextField {
 	static let action = NSAttributedString.Key("purist.action")
 	/// Kept here so a click runs it without holding closures in attributes.
-	var perform: ((Any) -> Void)?
+	var perform: ((TextPart) -> Void)?
+	private var pressed: TextPart?
 
 	convenience init() {
 		self.init(wrappingLabelWithString: "")
@@ -15,21 +16,35 @@ final class LinkLabel: NSTextField {
 		setContentHuggingPriority(.defaultLow, for: .horizontal)
 	}
 
-	private func value(at event: NSEvent) -> Any? {
-		let point = convert(event.locationInWindow, from: nil)
-		guard bounds.contains(point), attributedStringValue.length > 0 else { return nil }
+	/// Where each link is, a rectangle for each line it is on.
+	var links: [(part: TextPart, rects: [NSRect])] {
 		let storage = NSTextStorage(attributedString: attributedStringValue)
-		let layout = NSLayoutManager(), container = NSTextContainer(size: bounds.size)
+		let layout = NSLayoutManager(), container = NSTextContainer(size: NSSize(width: bounds.width, height: .greatestFiniteMagnitude))
 		container.lineFragmentPadding = 2
 		layout.addTextContainer(container)
 		storage.addLayoutManager(layout)
-		layout.ensureLayout(for: container)
-		let index = layout.glyphIndex(for: point, in: container)
-		guard layout.boundingRect(forGlyphRange: NSRange(location: index, length: 1), in: container).insetBy(dx: -2, dy: -2).contains(point) else { return nil }
-		return storage.attribute(Self.action, at: layout.characterIndexForGlyph(at: index), effectiveRange: nil)
+		var out: [(part: TextPart, rects: [NSRect])] = []
+		storage.enumerateAttribute(Self.action, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+			guard let part = value as? TextPart else { return }
+			var rects: [NSRect] = []
+			layout.enumerateEnclosingRects(forGlyphRange: layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil), withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { rect, _ in rects.append(rect) }
+			out.append((part, rects))
+		}
+		return out
 	}
+	func link(at event: NSEvent) -> TextPart? {
+		let point = convert(event.locationInWindow, from: nil)
+		return links.first { $0.rects.contains { $0.insetBy(dx: -1, dy: -1).contains(point) } }?.part
+	}
+	override func resetCursorRects() { for r in links.flatMap(\.rects) { addCursorRect(r.intersection(bounds), cursor: .pointingHand) } }
 	override func mouseDown(with event: NSEvent) {
-		if event.clickCount == 1, let value = value(at: event) { perform?(value) } else { super.mouseDown(with: event) }
+		pressed = event.clickCount == 1 ? link(at: event) : nil
+		if pressed == nil { super.mouseDown(with: event) }
+	}
+	override func mouseUp(with event: NSEvent) {
+		guard let part = pressed else { return super.mouseUp(with: event) }
+		pressed = nil
+		if link(at: event) == part { perform?(part) }
 	}
 }
 
@@ -78,7 +93,6 @@ enum RowText {
 protocol TaskCellOwner: AnyObject {
 	func toggleOpen(_ id: RowID)
 	func toggleDone(_ id: RowID)
-	func openNote(_ path: String, line: Int)
 }
 
 /// One task: triangle, checkbox, title, details, and its notes when open.
@@ -90,7 +104,7 @@ final class TaskCell: NSTableCellView {
 	private let check = NSButton()
 	let title = LinkLabel()
 	private let details = LinkLabel()
-	private let notes = LinkLabel()
+	let notes = LinkLabel()
 	private let stack = NSStackView()
 	private var indent: NSLayoutConstraint!
 	private(set) var editor: InlineField?
@@ -133,11 +147,7 @@ final class TaskCell: NSTableCellView {
 			label.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 		}
 		addSubview(stack)
-		title.perform = { AppModel.shared.open($0 as! TextPart) }
-		notes.perform = { [weak self] value in
-			if let part = value as? TextPart { AppModel.shared.open(part) }
-			else if let line = value as? Int, let path = self?.row?.task.ref.path { self?.owner?.openNote(path, line: line) }
-		}
+		for label in [title, notes] { label.perform = { [weak self] in AppModel.shared.open($0, from: self?.row?.task.ref.path ?? "") } }
 		indent = triangle.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4)
 		NSLayoutConstraint.activate([
 			indent,
@@ -197,9 +207,6 @@ final class TaskCell: NSTableCellView {
 			style.headIndent = style.firstLineHeadIndent + 10
 			let line = NSMutableAttributedString(string: (i > 0 ? "\n" : "") + "•  ", attributes: [.font: font, .foregroundColor: NSColor.tertiaryLabelColor])
 			let text = RowText.parts(note.text, note.parts, font: font, color: .secondaryLabelColor)
-			text.enumerateAttribute(LinkLabel.action, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-				if value == nil { text.addAttribute(LinkLabel.action, value: note.line, range: range) }
-			}
 			line.append(text)
 			line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
 			out.append(line)

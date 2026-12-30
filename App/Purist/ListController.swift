@@ -4,6 +4,24 @@ import PuristCore
 final class TaskTable: NSTableView {
 	var onKey: ((NSEvent) -> Bool)?
 	var makeMenu: ((Int) -> NSMenu?)?
+	/// A click where there is no task. Not on something in a row, such as a due project's name.
+	var onEmptyClick: (() -> Void)?
+	var isTask: ((Int) -> Bool)?
+	override func mouseDown(with event: NSEvent) {
+		let at = row(at: convert(event.locationInWindow, from: nil))
+		super.mouseDown(with: event)
+		if at < 0 || isTask?(at) == false, event.modifierFlags.isDisjoint(with: [.command, .shift]) { onEmptyClick?() }
+	}
+	/// It got or lost the keyboard.
+	var onFocus: (() -> Void)?
+	override func becomeFirstResponder() -> Bool { defer { DispatchQueue.main.async { [weak self] in self?.onFocus?() } }; return super.becomeFirstResponder() }
+	override func resignFirstResponder() -> Bool { defer { DispatchQueue.main.async { [weak self] in self?.onFocus?() } }; return super.resignFirstResponder() }
+	/// A table keeps clicks on plain text to itself. Those on a link go to the link, and all others still select, drag and edit.
+	override func validateProposedFirstResponder(_ responder: NSResponder, for event: NSEvent?) -> Bool {
+		if let label = responder as? LinkLabel, let event, event.type == .leftMouseDown, event.clickCount == 1,
+			event.modifierFlags.isDisjoint(with: [.command, .shift, .control]), label.link(at: event) != nil { return true }
+		return super.validateProposedFirstResponder(responder, for: event)
+	}
 	override func keyDown(with event: NSEvent) { if onKey?(event) != true { super.keyDown(with: event) } }
 	override func menu(for event: NSEvent) -> NSMenu? {
 		let at = row(at: convert(event.locationInWindow, from: nil))
@@ -23,6 +41,8 @@ final class ListController: NSViewController, NSTableViewDataSource, NSTableView
 	var onToggleProject: ((String) -> Void)?
 	var onGo: ((Route) -> Void)?
 	var onSelect: (() -> Void)?
+	/// ↑ went past the first task of a project.
+	var onTitle: (() -> Void)?
 	var onToggleDone: ((RowID) -> Void)?
 	var onEditTitle: ((TaskID, String) -> Void)?
 	/// The text of a new task, or nil when it was given up.
@@ -53,11 +73,21 @@ final class ListController: NSViewController, NSTableViewDataSource, NSTableView
 			guard let self, e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, e.keyCode == 125 || e.keyCode == 126 else { return false }
 			let down = e.keyCode == 125, can = content.items.indices.filter { self.content.items[$0].row != nil }
 			let now = table.selectedRowIndexes
+			// A project's name is above its first task. It comes before it.
+			if case .project = content.route, !down {
+				guard let first = now.first else { onTitle?(); return true }
+				if !can.contains(where: { $0 < first }) {
+					onTitle?()
+					table.scroll(NSPoint(x: 0, y: -table.enclosingScrollView!.contentInsets.top))
+					return true
+				}
+			}
 			guard let next = down ? now.last.map({ n in can.first { $0 > n } ?? n }) ?? can.first : now.first.map({ n in can.last { $0 < n } ?? n }) ?? can.last else { return true }
 			table.selectRowIndexes([next], byExtendingSelection: false)
 			table.scrollRowToVisible(next)
 			return true
 		}
+		table.isTask = { [weak self] row in self?.content.items.indices.contains(row) == true && self?.content.items[row].row != nil }
 		table.makeMenu = { [weak self] row in
 			guard let self, content.items.indices.contains(row), content.items[row].row != nil else { return nil }
 			if !table.selectedRowIndexes.contains(row) { table.selectRowIndexes([row], byExtendingSelection: false) }
@@ -263,7 +293,6 @@ final class ListController: NSViewController, NSTableViewDataSource, NSTableView
 
 	func toggleOpen(_ id: RowID) { onToggleOpen?(id) }
 	func toggleDone(_ id: RowID) { onToggleDone?(id) }
-	func openNote(_ path: String, line: Int) { AppModel.shared.openInObsidian(path, line: line) }
 }
 
 extension NSPasteboard.PasteboardType {

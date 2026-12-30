@@ -5,7 +5,18 @@ import PuristCore
 final class MainWindow: NSWindow {
 	var onKey: ((NSEvent) -> Bool)?
 	var isTyping: Bool { firstResponder is NSText }
+	#if DEV
+	/// AppKit passes no clicks on in a window that is not shown, so tests have them sent to the view AppKit would pick.
+	static var clicksForTests = false
+	private(set) var pressed: NSView?
+	#endif
 	override func sendEvent(_ event: NSEvent) {
+		#if DEV
+		if Self.clicksForTests, [.leftMouseDown, .leftMouseUp].contains(event.type) {
+			if event.type == .leftMouseDown { pressed = contentView?.superview?.hitTest(event.locationInWindow); pressed?.mouseDown(with: event) } else { pressed?.mouseUp(with: event) }
+			return
+		}
+		#endif
 		if event.type == .keyDown, onKey?(event) == true { return }
 		super.sendEvent(event)
 	}
@@ -47,6 +58,7 @@ extension MainWindowController {
 	func canRun(_ c: Command) -> Bool {
 		switch c {
 		case .editTitle where focus == .sidebar, .openInObsidian where focus == .sidebar: return sidebar.selectedProject != nil
+		case .editTitle where titleProject != nil, .due where titleProject != nil, .start where titleProject != nil, .openInObsidian where titleProject != nil: return true
 		case .editTitle, .editNote: return openTasks.count == 1 && selectedTasks.count == 1
 		case .complete, .goToProject: return !selectedTasks.isEmpty
 		case .undo: return !actions.undoSteps.isEmpty
@@ -64,7 +76,7 @@ extension MainWindowController {
 		case .newAbove: focus == .sidebar ? sidebar.newProject() : newTask(above: true)
 		case .newTask: focusList(); newTask(above: false)
 		case .editTitle:
-			if focus == .sidebar { sidebar.renameSelected() } else if let id = list.selection.first { list.editTitle(id) }
+			if focus == .sidebar { sidebar.renameSelected() } else if titleProject != nil { inspect(inspector.name) } else if let id = list.selection.first { list.editTitle(id) }
 		case .editNote: inspect(inspector.note)
 		case .complete: toggleDone(selectedTasks)
 		case .cancel:
@@ -85,6 +97,7 @@ extension MainWindowController {
 			reveal(id, task)
 		case .openInObsidian:
 			if focus == .sidebar, let path = sidebar.selectedProject { AppModel.shared.openInObsidian(path) }
+			else if let path = titleProject { AppModel.shared.openInObsidian(path) }
 			else if let task = openTasks.first.flatMap(actions.task) { AppModel.shared.openInObsidian(task.ref.path, line: task.ref.line) }
 		case .open, .close:
 			guard focus == .list else { return false }
@@ -173,21 +186,26 @@ extension MainWindowController {
 			return others + projects
 		}
 	}
+	/// Puts the cursor in the toolbar's search field, or opens a search box when the toolbar has no room for it.
 	func search() {
-		Palette.shared.open(over: window, "Search open tasks…") { [weak self] typed in
-			guard let store = self.map({ _ in AppModel.shared.store }), let s = store.snapshot, !typed.isEmpty else { return [] }
-			let words = typed.split(separator: " ")
-			return s.tasks.values.filter { t in words.allSatisfy { t.text.localizedCaseInsensitiveContains($0) } }
-				.sorted { a, b in
-					let order = a.text.localizedStandardCompare(b.text)
-					return order == .orderedSame ? a.key < b.key : order == .orderedAscending
-				}
-				.prefix(100).compactMap { t in
-					guard let id = store.tracker.id(t.key) else { return nil }
-					let place = t.ref.path == s.settings.inboxFile ? "Inbox" : s.project(t.ref.path)?.name ?? ((t.ref.path as NSString).lastPathComponent as NSString).deletingPathExtension
-					return Palette.Item(title: t.text, label: place, dimmed: false) { self?.reveal(id, t); self?.focusList() }
-				}
-		}
+		if searchBox.focus() { return }
+		Palette.shared.open(over: window, "Search open tasks…") { [weak self] in self?.found($0) ?? [] }
+	}
+	/// Open tasks with every word that was typed.
+	func found(_ typed: String) -> [Palette.Item] {
+		let store = AppModel.shared.store
+		guard let s = store.snapshot, !typed.isEmpty else { return [] }
+		let words = typed.split(separator: " ")
+		return s.tasks.values.filter { t in words.allSatisfy { t.text.localizedCaseInsensitiveContains($0) } }
+			.sorted { a, b in
+				let order = a.text.localizedStandardCompare(b.text)
+				return order == .orderedSame ? a.key < b.key : order == .orderedAscending
+			}
+			.prefix(100).compactMap { t in
+				guard let id = store.tracker.id(t.key) else { return nil }
+				let place = t.ref.path == s.settings.inboxFile ? "Inbox" : s.project(t.ref.path)?.name ?? ((t.ref.path as NSString).lastPathComponent as NSString).deletingPathExtension
+				return Palette.Item(title: t.text, label: place, dimmed: false) { [weak self] in self?.reveal(id, t); self?.focusList() }
+			}
 	}
 
 	/// Goes to the list a task lives in and selects it, opening what it is under.
@@ -218,6 +236,12 @@ extension MainWindowController {
 		add(.goToProject); add(.openInObsidian)
 		menu.addItem(.separator())
 		add(.delete)
+		return menu
+	}
+	/// Right-clicking the project's name above the list.
+	func menuForTitle() -> NSMenu? {
+		let menu = NSMenu()
+		for (c, title) in [(Command.editTitle, "Rename"), (.start, nil), (.due, nil), (.openInObsidian, nil)] { menu.addItem(MainMenu.item(c, title)) }
 		return menu
 	}
 	/// Right-clicking a project, tag, perspective or heading in the sidebar.

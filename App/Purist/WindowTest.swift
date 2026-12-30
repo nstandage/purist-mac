@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 enum WindowTest {
 	private static var alerts: [String] = []
-	private static var yes = true
+	private static var yes = true, opened: [String] = []
 
 	static func runIfAsked() -> Bool {
 		guard let steps = DumpMode.value("--window") else { return false }
@@ -17,6 +17,7 @@ enum WindowTest {
 		model.attention.quiet = true
 		model.preparePanel()
 		PerspectiveEditor.shared.showsWindow = false
+		model.opened = { opened.append($0) }
 		Alerts.answer = { alerts.append("\($0) \($1)"); return yes }
 		let c = (NSApp.delegate as! AppDelegate).make()
 		Task {
@@ -48,6 +49,41 @@ enum WindowTest {
 		case "run": c.run(Command(rawValue: s[1])!)
 		case "type": PanelTest.type(s[1], in: w)
 		case "palette": PanelTest.type(s[1], in: Palette.shared.window); PanelTest.send("return", to: Palette.shared.window)
+		case "search": PanelTest.type(s[1], in: w)
+		case "click":
+			// The middle of a link's first or last line, or of the plain start of a title, as the mouse would.
+			w.contentView?.layoutSubtreeIfNeeded()
+			guard let i = c.list.content.items.firstIndex(where: { $0.row?.task.text == s[2] }), let cell = c.list.table.view(atColumn: 0, row: i, makeIfNecessary: true) as? TaskCell else { say(["missing": s[2]]); return }
+			w.contentView?.layoutSubtreeIfNeeded()
+			let label = s[1] == "note" ? cell.notes : cell.title
+			let rects = label.links.first?.rects ?? []
+			let spot: NSPoint = s[1] == "text" ? NSPoint(x: 8, y: 8) : s[1] == "end" ? NSPoint(x: rects.last!.midX, y: rects.last!.midY) : NSPoint(x: rects.first!.midX, y: rects.first!.midY)
+			let at = label.convert(spot, to: nil)
+			MainWindow.clicksForTests = true
+			defer { MainWindow.clicksForTests = false }
+			for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+				NSApp.postEvent(NSEvent.mouseEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+			}
+			try? await Task.sleep(nanoseconds: 400_000_000)
+		case "leave": NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: w)
+		case "clickTitle":
+			let at = c.titleBar.convert(NSPoint(x: 40, y: c.titleBar.bounds.midY), to: nil)
+			(w.contentView?.superview?.hitTest(at) as? TitleBar)?.mouseDown(with: NSEvent.mouseEvent(with: .leftMouseDown, location: at, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+		case "clickEmpty":
+			// Below the last row, sent straight to the view that is there.
+			w.contentView?.layoutSubtreeIfNeeded()
+			let visible = c.list.table.visibleRect
+			let empty = c.list.table.convert(NSPoint(x: visible.midX, y: visible.maxY - 10), to: nil)
+			func mouse(_ kind: NSEvent.EventType) -> NSEvent { NSEvent.mouseEvent(with: kind, location: empty, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+			NSApp.postEvent(mouse(.leftMouseUp), atStart: false)
+			w.contentView?.superview?.hitTest(empty)?.mouseDown(with: mouse(.leftMouseDown))
+		case "upcomingMenu":
+			let menu = c.upcomingItem.menu
+			if s.count > 1 { menu.performActionForItem(at: 0) }
+			for i in menu.items { _ = c.validateMenuItem(i) }
+			say(["shown": !c.upcomingItem.isHidden, "items": menu.items.map { "\($0.title)\($0.state == .on ? " on" : "")" }])
+		case "narrow": w.setContentSize(NSSize(width: Double(s[1])!, height: 500))
+		case "banner": c.flash(s[1])
 		case "settle":
 			await AppModel.shared.actions.settled()
 			// Callbacks and redraws that follow.
@@ -80,10 +116,11 @@ enum WindowTest {
 		case "say":
 			w.contentView?.layoutSubtreeIfNeeded()
 			let focus = (w.firstResponder as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSView : $0 } ?? w.firstResponder as? NSView
-			say(["title": w.title, "focus": focus?.accessibilityLabel() ?? "", "alerts": alerts, "rows": c.list.content.items.map(line), "selected": c.list.selectedRows.map(\.task.text),
+			say(["opened": opened, "clicked": (w as? MainWindow)?.pressed.map { "\(type(of: $0))" } ?? "", "heading": c.titleBar.text, "titleSelected": c.titleBar.isSelected, "emptyInspector": c.inspector.subject == .nothing, "found": c.searchBox.suggestions.items.map(\.title), "searching": c.searchBox.field.stringValue, "title": w.title, "focus": focus?.accessibilityLabel() ?? "", "alerts": alerts, "rows": c.list.content.items.map(line), "selected": c.list.selectedRows.map(\.task.text),
 				"inspector": ["title": c.inspector.name.stringValue, "due": c.inspector.due.stringValue, "duePlaceholder": c.inspector.due.placeholderString ?? "", "note": c.inspector.note.string, "place": c.inspector.place.title, "status": c.inspector.status.titleOfSelectedItem ?? ""],
 				"undo": AppModel.shared.actions.undoSteps.map(\.label), "attention": AppModel.shared.outbox.attention.map { [$0.title, $0.reason ?? ""] }, "waiting": AppModel.shared.outbox.waiting.map(\.title), "startDay": AppModel.shared.store.snapshot?.settings.showOnStartDay ?? false, "favorites": AppModel.shared.store.snapshot?.favorites.map(\.name) ?? [], "perspectives": AppModel.shared.store.snapshot?.perspectives.map(\.name) ?? []])
 			alerts = []
+			opened = []
 		case "picture":
 			guard let view = w.contentView?.superview else { return }
 			view.layoutSubtreeIfNeeded()

@@ -6,6 +6,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 	let sidebar = SidebarController()
 	let list = ListController()
 	private let banner = Banner()
+	let titleBar = TitleBar()
+	let searchBox = SearchBox()
 	private(set) var route: Route = .inbox
 	private var open = OpenState()
 	let inspector = Inspector()
@@ -17,12 +19,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 	private var flashing: Task<Void, Never>?
 	private var observer: UUID?
 	private var star: NSToolbarItem?
+	/// How Upcoming is shown. Only there while Upcoming is. More settings go in its menu.
+	private(set) lazy var upcomingItem: NSMenuToolbarItem = {
+		let i = NSMenuToolbarItem(itemIdentifier: .upcomingOptions)
+		i.label = "View"
+		i.toolTip = "What Upcoming shows"
+		i.image = Icons.symbol("slider.horizontal.3", "What Upcoming shows")
+		i.isBordered = true
+		let menu = NSMenu()
+		menu.addItem(withTitle: "Show Start Dates", action: #selector(toggleStartDay(_:)), keyEquivalent: "").target = self
+		i.menu = menu
+		return i
+	}()
 	private var store: Store { AppModel.shared.store }
 	/// Called when the window has closed, so the app can let go of it.
 	var onClose: ((MainWindowController) -> Void)?
 
 	init() {
-		let window = MainWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+		let window = MainWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
 		window.minSize = NSSize(width: 620, height: 380)
 		window.tabbingIdentifier = "main"
 		window.isReleasedWhenClosed = false
@@ -30,7 +44,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		window.delegate = self
 
 		let content = NSViewController()
-		let stack = NSStackView(views: [banner, list.view])
+		let stack = NSStackView(views: [banner, titleBar, list.view])
 		stack.orientation = .vertical
 		stack.spacing = 0
 		stack.alignment = .leading
@@ -63,12 +77,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		toolbar.displayMode = .iconOnly
 		window.toolbar = toolbar
 		window.toolbarStyle = .unified
+		// The name is above the list. The window keeps it for tabs and the Window menu.
+		window.titleVisibility = .hidden
+		searchBox.find = { [weak self] in self?.found($0) ?? [] }
+		searchBox.onLeave = { [weak self] in self?.focusList() }
 
 		sidebar.onGo = { [weak self] in self?.go($0) }
 		list.onGo = { [weak self] in self?.go($0) }
 		list.onToggleOpen = { [weak self] in self?.toggleOpen($0) }
 		list.onToggleProject = { [weak self] in self?.toggleProject($0) }
-		list.onSelect = { [weak self] in self?.inspect() }
+		list.onSelect = { [weak self] in
+			if self?.list.selection.isEmpty == false { self?.nothingSelected = false }
+			self?.inspect()
+			self?.markTitle()
+		}
+		list.onTitle = { [weak self] in self?.selectTitle() }
+		list.table.onEmptyClick = { [weak self] in self?.selectNothing() }
+		titleBar.onEmptyClick = { [weak self] in self?.selectNothing(); self?.focusList() }
+		sidebar.outline.onFocus = { [weak self] in self?.nothingSelected = false; self?.inspect(); self?.markTitle() }
+		list.table.onFocus = { [weak self] in self?.markTitle() }
+		titleBar.makeMenu = { [weak self] in self?.menuForTitle() }
 		list.onToggleDone = { [weak self] in self?.toggleDone([$0.task]) }
 		list.onEditTitle = { AppModel.shared.actions.edit([$0], TaskChanges(text: $1)) }
 		list.onDraft = { [weak self] in self?.finishDraft($0, $1) }
@@ -95,6 +123,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 	}
 	required init?(coder: NSCoder) { fatalError() }
 
+	/// Or what was found would stay in front of other apps.
+	func windowDidResignKey(_ notification: Notification) { searchBox.suggestions.close(); markTitle() }
+	func windowDidBecomeKey(_ notification: Notification) { markTitle() }
 	func windowWillClose(_ notification: Notification) {
 		if let observer { store.stopObserving(observer) }
 		onClose?(self)
@@ -103,6 +134,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 	func go(_ route: Route) {
 		guard route != self.route else { return }
 		self.route = route
+		nothingSelected = false
 		touched = []
 		current = nil
 		refresh()
@@ -147,10 +179,33 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		AppModel.shared.preferences.hidesInspector = inspectorHidden
 		inspect()
 	}
+	/// Everything was deselected by clicking an empty place, the project's name too.
+	private var nothingSelected = false
+	/// The project whose name is selected: the one shown, when none of its tasks are, unless nothing is.
+	var titleProject: String? {
+		guard case .project(let path) = route, !nothingSelected, list.selection.isEmpty, store.snapshot?.project(path) != nil else { return nil }
+		return path
+	}
+	private func markTitle() {
+		titleBar.mark(selected: titleProject != nil, active: window?.firstResponder === list.table && window?.isKeyWindow == true)
+	}
+	private func selectTitle() {
+		nothingSelected = false
+		list.table.deselectAll(nil)
+		focusList()
+		inspect()
+		markTitle()
+	}
+	private func selectNothing() {
+		nothingSelected = true
+		list.table.deselectAll(nil)
+		inspect()
+		markTitle()
+	}
 	private func inspect() {
 		guard !inspectorHidden else { return }
 		let ids = selectedTasks
-		if !ids.isEmpty { inspector.show(.tasks(ids)) } else if case .project(let path) = route { inspector.show(.project(path)) } else { inspector.show(.nothing) }
+		if !ids.isEmpty { inspector.show(.tasks(ids)) } else if case .project(let path) = route, !nothingSelected { inspector.show(.project(path)) } else { inspector.show(.nothing) }
 	}
 
 	/// Says something for a few seconds.
@@ -241,6 +296,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 			let why = store.reach.problem.map { "\($0)\n\nThere is nothing saved to show yet." } ?? "Reading your tasks…"
 			list.show(ListContent(route: route, title: "Purist", empty: why), today: Day.today())
 			window?.title = "Purist"
+			titleBar.show("Purist")
+			markTitle()
 			return
 		}
 		sidebar.show(snapshot.sidebar, route: route)
@@ -248,6 +305,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		current = content
 		list.show(content, today: snapshot.today)
 		window?.title = content.title
+		if case .project(let path) = route, snapshot.project(path) != nil { titleBar.show(content.title) { [weak self] in self?.selectTitle() } } else { titleBar.show(content.title) }
+		upcomingItem.isHidden = route != .upcoming
+		markTitle()
 		showStar()
 		inspect()
 	}
@@ -268,7 +328,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
 	// MARK: Toolbar
 
-	func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .processInbox, .favorite, .newTask, .cleanUp, .inspectorTrackingSeparator, .flexibleSpace, .inspector] }
+	func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .upcomingOptions, .flexibleSpace, .processInbox, .favorite, .newTask, .cleanUp, .search, .inspector] }
 	func toolbarAllowedItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(t) }
 	func toolbar(_ t: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
 		func make(_ c: Command, _ symbol: String) -> NSToolbarItem {
@@ -294,6 +354,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 			showStar()
 			return i
 		case .cleanUp: return make(.cleanUp, "sparkles")
+		case .upcomingOptions: return upcomingItem
+		case .search:
+			searchBox.item.toolTip = "Search open tasks\(AppModel.shared.preferences.shortcuts(.search).first.map { " (\($0.label))" } ?? "")"
+			return searchBox.item
 		case .inspector: return make(.inspector, "sidebar.trailing")
 		default: return nil
 		}
@@ -324,7 +388,7 @@ extension MainWindowController: NSToolbarItemValidation {
 }
 
 extension NSToolbarItem.Identifier {
-	static let processInbox = Self("processInbox"), favorite = Self("favorite"), newTask = Self("newTask"), cleanUp = Self("cleanUp"), inspector = Self("inspector")
+	static let upcomingOptions = Self("upcomingOptions"), search = Self("search"), processInbox = Self("processInbox"), favorite = Self("favorite"), newTask = Self("newTask"), cleanUp = Self("cleanUp"), inspector = Self("inspector")
 }
 
 /// A line above the list that says what is wrong.
