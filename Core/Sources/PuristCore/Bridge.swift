@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// The request files, in a private folder outside the vault.
@@ -142,7 +143,7 @@ public final class Bridge: @unchecked Sendable {
 		await inTurn { await self.settleNow(id, sentAt: sentAt) }
 	}
 
-	func hasAnswer(_ id: RequestID) -> Bool { spool.exists(id, .response) }
+	public func hasAnswer(_ id: RequestID) -> Bool { spool.exists(id, .response) }
 
 	private func settleNow(_ id: RequestID, sentAt: Date) async -> CallOutcome {
 		let startBy = sentAt.addingTimeInterval(times.startWithin)
@@ -260,3 +261,13 @@ public final class Bridge: @unchecked Sendable {
 		return unanswered
 	}
 }
+
+extension Bridge: Transport {
+	public var source: String { instance.vault }
+	public var words: Words { Words(device: "this Mac", peer: "Obsidian") }
+	public var reusesKeys: Bool { false }
+	public var sender: String { instance.vault }
+	public func forget(_ id: RequestID) { spool.remove(id) }
+	public func clean(keeping ids: Set<RequestID>) { spool.clean(keeping: ids) }
+}
+#endif

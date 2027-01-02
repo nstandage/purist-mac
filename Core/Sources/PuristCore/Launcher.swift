@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 
 /// Starts Obsidian when something is waiting to be sent.
@@ -66,3 +67,4 @@ public enum Launcher {
 		}
 	}
 }
+#endif

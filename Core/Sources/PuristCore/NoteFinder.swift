@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// Finds the file a link names. A link usually gives only a note's name, but Purist opens notes by their whole path.
@@ -34,3 +35,4 @@ public enum NoteFinder {
 		return nil
 	}
 }
+#endif

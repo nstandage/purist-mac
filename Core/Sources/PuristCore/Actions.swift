@@ -60,7 +60,7 @@ public final class Actions {
 	private let outbox: Outbox
 	private var last: Task<Void, Never>?
 	/// Completions waiting in the queue, and the tasks they finish.
-	private var queued: [UUID: TaskID] = [:]
+	private var queued: [UUID: [TaskID]] = [:]
 	private var running = 0
 	/// Dates asked for that the lists may not show yet, so pressing “+1 day” three times quickly adds three.
 	private var asked: [DateKey: (day: String?, token: UUID)] = [:]
@@ -149,7 +149,7 @@ public final class Actions {
 	public var offline: String? { store.reach.problem }
 	private func isOnline() -> Bool {
 		guard let why = offline else { return true }
-		onProblem("Not while Obsidian can’t be reached", "\(why) You can still read the lists, complete tasks and add new ones.")
+		onProblem("Not while \(store.bridge.words.peer) can’t be reached", "\(why) You can still read the lists, complete tasks and add new ones.")
 		return false
 	}
 
@@ -164,10 +164,10 @@ public final class Actions {
 		if offline != nil || !outbox.waiting.filter(\.waits).isEmpty { return queue(ids) }
 		inTurn { [self] in
 			guard let r = refs(ids) else { store.reopen(ids); return gone(title(ids)) }
-			let item = OutboxItem(method: "tasks.complete", params: ["refs": r], title: title(ids), detail: "Complete", waits: false)
+			let item = OutboxItem(method: "tasks.complete", params: ["refs": r], title: title(ids), detail: "Complete", waits: true)
 			switch await outbox.perform(item) {
 			case .success(let answer): finish(ids, answer.json)
-			case .failure(.notSent): queue(ids)
+			case .failure(.queued): queued[item.id] = ids
 			case .failure(let why):
 				store.reopen(ids)
 				store.didWrite()
@@ -187,33 +187,34 @@ public final class Actions {
 		store.didWrite()
 	}
 	private func queue(_ ids: [TaskID]) {
-		for id in ids {
-			guard let ref = task(id)?.ref else { continue }
-			let item = OutboxItem(method: "tasks.complete", params: ["ref": ref.json], title: title([id]), detail: "Complete", waits: true)
-			queued[item.id] = id
-			do { try outbox.enqueue([item]) } catch {
-				queued[item.id] = nil
-				store.reopen([id])
-				onProblem("“\(title([id]))” was not completed", "It could not be saved on this Mac: \(error.localizedDescription)")
-			}
+		let refs = ids.compactMap { task($0)?.ref.json }
+		guard refs.count == ids.count else { store.reopen(ids); return gone(title(ids)) }
+		let item = OutboxItem(method: "tasks.complete", params: ["refs": .array(refs)], title: title(ids), detail: "Complete", waits: true)
+		queued[item.id] = ids
+		do { try outbox.enqueue([item]) } catch {
+			queued[item.id] = nil
+			store.reopen(ids)
+			onProblem("“\(title(ids))” was not completed", "It could not be saved on \(store.bridge.words.device): \(error.localizedDescription)")
 		}
 	}
 	/// Call for each change the queue has made.
 	public func queueFinished(_ item: OutboxItem, _ answer: Answer) {
 		guard item.waits else { return }
-		if let id = queued.removeValue(forKey: item.id) { return finish([id], answer.json) }
+		if let ids = queued.removeValue(forKey: item.id) { return finish(ids, answer.json) }
 		if let id = answer.json["changeId"]?.string { undoSteps.append(Step(changeID: id, label: answer.json["label"]?.string ?? "Add task", closed: [])) }
 		store.didWrite()
 	}
 	public func queueStuck(_ item: OutboxItem) {
-		if let id = queued.removeValue(forKey: item.id) { store.reopen([id]); store.didWrite() }
+		if let ids = queued.removeValue(forKey: item.id) { store.reopen(ids); store.didWrite() }
 	}
 	/// After the app opens: tasks whose completion is still waiting are shown ticked.
 	public func showQueued() {
 		for item in outbox.waiting where item.method == "tasks.complete" && queued[item.id] == nil {
-			guard let ref = try? item.params["ref"]?.decode(TaskRef.self), let id = store.tracker.id(ref.key), store.snapshot?.tasks[ref.key]?.ref.raw == ref.raw else { continue }
-			queued[item.id] = id
-			store.close([id], as: .completed)
+			let refs = (item.params["refs"]?.array ?? item.params["ref"].map { [$0] } ?? []).compactMap { try? $0.decode(TaskRef.self) }
+			let ids = refs.compactMap { ref in store.snapshot?.tasks[ref.key]?.ref.raw == ref.raw ? store.tracker.id(ref.key) : nil }
+			guard !ids.isEmpty, ids.count == refs.count else { continue }
+			queued[item.id] = ids
+			store.close(ids, as: .completed)
 		}
 	}
 
@@ -252,7 +253,15 @@ public final class Actions {
 		let ids = Array(Set(ids.compactMap { store.closed[$0]?.root }))
 		guard !ids.isEmpty else { return }
 		// Still waiting here: Purist never needs to know.
-		for (item, id) in queued where ids.contains(id) { if outbox.withdraw(item) { queued[item] = nil; store.reopen([id]) } }
+		for (item, mine) in queued where mine.contains(where: ids.contains) && outbox.withdraw(item) {
+			queued[item] = nil
+			store.reopen(mine.filter(ids.contains))
+			let rest = mine.filter { !ids.contains($0) }
+			if !rest.isEmpty { queue(rest) }
+		}
+		if let (_, mine) = queued.first(where: { $0.value.contains(where: ids.contains) }) {
+			return onProblem("“\(title(mine.filter(ids.contains)))” was not reopened", "Completing it has been sent, but not answered yet. Try again once it has.")
+		}
 		inTurn { [self] in
 			for kind in [ListRow.Standing.completed, .cancelled] {
 				let mine = ids.filter { store.closed[$0]?.standing == kind }

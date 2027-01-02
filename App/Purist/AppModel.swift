@@ -63,7 +63,7 @@ final class AppModel {
 			if !s.tasks.ok { return s.tasks.problem ?? "The Tasks plugin is not working." }
 			return s.indexing ? "Obsidian is still reading your notes." : nil
 		case .rejected(let e): return e.message
-		case .neverRan(let why), .unknown(let why): return why
+		case .neverRan(let why), .unknown(let why), .pending(let why): return why
 		}
 	}
 
@@ -124,7 +124,7 @@ final class AppModel {
 			switch await bridge.read("ui.open", params) {
 			case .finished: break
 			case .rejected(let e): Alerts.show("That could not be opened in Obsidian.", e.message)
-			case .neverRan(let why), .unknown(let why): Alerts.show("That could not be opened in Obsidian.", why)
+			case .neverRan(let why), .unknown(let why), .pending(let why): Alerts.show("That could not be opened in Obsidian.", why)
 			}
 		}
 	}

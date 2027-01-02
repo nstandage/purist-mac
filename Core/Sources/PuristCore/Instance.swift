@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// Which Obsidian and vault the app talks to, and with what `HOME`. The CLI's socket lives in `HOME`,
@@ -95,3 +96,4 @@ extension Instance {
 		return Instance(kind: .real, home: realHome(), vault: vault)
 	}
 }
+#endif

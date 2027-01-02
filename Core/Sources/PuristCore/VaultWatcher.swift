@@ -1,3 +1,4 @@
+#if os(macOS)
 import CoreServices
 import Foundation
 
@@ -51,3 +52,4 @@ public final class VaultWatcher: @unchecked Sendable {
 		queue.asyncAfter(deadline: .now() + 0.5, execute: work)
 	}
 }
+#endif
