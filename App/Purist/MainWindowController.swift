@@ -232,29 +232,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		}
 		guard var now = current, let s = store.snapshot else { return }
 		let rows = list.selectedRows.filter { store.closed[$0.id.task] == nil }
-		let new: NewRow, at: Int
-		if let r = above ? rows.first : rows.last, let i = now.items.firstIndex(where: { $0.row?.id == r.id }) {
-			new = NewRow(section: r.id.section, above: Array(r.id.chain.dropLast()), depth: r.depth)
-			var end = i + 1
-			while end < now.items.count, let n = now.items[end].row, n.id.section == r.id.section, n.id.chain.starts(with: r.id.chain) { end += 1 }
-			at = above ? i : end
-			draftSpot = above ? .before(r.id.task) : .after(r.id.task)
-		} else {
-			// Nothing selected: this project, or the Inbox.
-			var section = now.items.last?.section ?? "new", end = now.items.count
-			if case .project(let path) = route {
-				draftSpot = .project(path)
-				if let last = now.items.lastIndex(where: { $0.row?.task.ref.path == path }) { section = now.items[last].section; end = last + 1 }
-			} else {
-				draftSpot = .inbox
-				if route != .inbox { section = "new" }
-			}
-			_ = s
-			new = NewRow(section: section, above: [], depth: 0)
-			at = end
-		}
-		now.items.removeAll { if case .draft = $0 { return true }; return false }
-		now.items.insert(.draft(new), at: min(at, now.items.count))
+		let row = now.insertDraft(beside: (above ? rows.first : rows.last)?.id, above: above)
+		draftSpot = row.spot
 		current = now
 		list.show(now, today: s.today)
 		list.focusDraft()
@@ -316,14 +295,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 		guard flashing == nil else { return }
 		let stuck = AppModel.shared.outbox.attention.count
 		if stuck > 0 { return banner.show("\(stuck == 1 ? "One change" : "\(stuck) changes") did not go through.", button: "Show…") { AppModel.shared.attention.show() } }
-		guard store.snapshot != nil else { return banner.show(nil) }
-		let time = store.readAt.map { at in
-			let day = Day.today(at) == Day.today() ? "" : "\(Day.relative(Day.today(at), today: Day.today())) at "
-			return "\(day)\(at.formatted(date: .omitted, time: .shortened))"
-		} ?? "earlier"
-		if let problem = store.reach.problem { banner.show("\(problem) Showing the lists as of \(time).") }
-		else if store.isOutOfDate() { banner.show("These lists are from \(time), so days like “Today” are out of date.") }
-		else { banner.show(nil) }
+		banner.show(store.notice)
 	}
 
 	// MARK: Toolbar

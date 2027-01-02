@@ -15,9 +15,8 @@ public final class Store {
 	public private(set) var readAt: Date?
 	public private(set) var reach: Reach = .checking
 	public private(set) var tracker = TaskTracker()
-	public let bridge: Bridge
+	public let bridge: Transport
 	private let cache: SnapshotCache
-	private var watcher: VaultWatcher?
 	private var observers: [UUID: (Change) -> Void] = [:]
 	private var reading: Task<Void, Never>?
 	private var readAgain = false
@@ -26,12 +25,13 @@ public final class Store {
 	public struct Change: Sendable {
 		/// False when only the time or the connection changed, so there is nothing to redraw.
 		public var snapshot: Bool
+		public init(snapshot: Bool) { self.snapshot = snapshot }
 	}
 
-	public init(bridge: Bridge, cache: SnapshotCache) {
+	public init(bridge: Transport, cache: SnapshotCache) {
 		self.bridge = bridge
 		self.cache = cache
-		if let saved = cache.load(vault: bridge.instance.vault) {
+		if let saved = cache.load(vault: bridge.source) {
 			snapshot = saved.snapshot
 			readAt = saved.readAt
 			tracker.update(to: saved.snapshot.tasks)
@@ -80,11 +80,14 @@ public final class Store {
 	/// The lists were worked out on another day, so "Today" and the rest are wrong.
 	public func isOutOfDate(today: String = Day.today()) -> Bool { snapshot.map { $0.today != today } ?? false }
 
+	#if os(macOS)
+	private var watcher: VaultWatcher?
 	public func watchVault() {
-		watcher = VaultWatcher(vault: bridge.instance.vault) { [weak self] in
+		watcher = VaultWatcher(vault: bridge.source) { [weak self] in
 			Task { @MainActor in self?.refreshSoon() }
 		}
 	}
+	#endif
 
 	public func observe(_ change: @escaping (Change) -> Void) -> UUID {
 		let id = UUID()
@@ -118,10 +121,12 @@ public final class Store {
 	}
 
 	private func readOnce() async {
-		let before = writes
+		let before = writes, source = bridge.source
 		let outcome = await bridge.read("snapshot")
 		switch outcome {
 		case .finished(let result):
+			// Another server was set up while this one was answering.
+			guard source == bridge.source else { readAgain = true; return }
 			let decoded = await Task.detached { Result { try result.decode(Snapshot.self) } }.value
 			guard case .success(let new) = decoded else {
 				setReach(.problem("This version of Purist does not have what the app needs. Update the plugin."))
@@ -142,7 +147,7 @@ public final class Store {
 			reopening = []
 			// Saved now and then even when nothing changed, so the time it shows is about right.
 			if changed || readAt.map({ now.timeIntervalSince($0) > 25 }) ?? true {
-				let saved = SnapshotCache.Saved(readAt: now, vault: bridge.instance.vault, snapshot: new)
+				let saved = SnapshotCache.Saved(readAt: now, vault: source, snapshot: new)
 				let cache = cache
 				Task.detached(priority: .utility) { try? cache.save(saved) }
 			}
@@ -150,7 +155,7 @@ public final class Store {
 			reach = .ok
 			tell(Change(snapshot: changed || reopened))
 		case .rejected(let error): setReach(.problem(error.message))
-		case .neverRan(let why), .unknown(let why): setReach(.problem(why))
+		case .neverRan(let why), .unknown(let why), .pending(let why): setReach(.problem(why))
 		}
 	}
 
@@ -160,6 +165,17 @@ public final class Store {
 		edit(&s)
 		guard s != snapshot else { return }
 		snapshot = s
+		tell(Change(snapshot: true))
+	}
+
+	/// Another server, whose lists these are not.
+	public func forgetLists() {
+		snapshot = nil
+		readAt = nil
+		closed = [:]
+		reopening = []
+		known = [:]
+		reach = .checking
 		tell(Change(snapshot: true))
 	}
 

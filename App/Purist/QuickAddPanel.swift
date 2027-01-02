@@ -560,20 +560,3 @@ final class QuickAddPanel: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTe
 		return stack
 	}
 }
-
-extension OutboxItem {
-	/// The entry keeps its ID, so the same one can't be queued twice.
-	init(entry e: Entry) {
-		let r = e.request
-		var lines = [e.destination.isList ? "List: \(e.destination.name)" : "Project: \(e.destination.name)"]
-		if let h = e.heading { lines.append("Under: \(h.title)") }
-		if !e.destination.isList {
-			for (name, day) in [("Start", e.start.day), ("Due", e.due.day), ("Scheduled", e.scheduled.day)] { if let day { lines.append("\(name): \(day)") } }
-			if !e.recurrence.isEmpty { lines.append("Repeat: \(e.recurrence)") }
-			if e.priority != .none { lines.append("Priority: \(e.priority.title)") }
-			if !e.note.isEmpty { lines.append("Note: \(e.note)") }
-		}
-		self.init(method: r.method, params: r.params, title: e.text, detail: lines.joined(separator: "\n"), waits: true)
-		id = e.id
-	}
-}

@@ -16,6 +16,11 @@ public struct PuristError: Codable, Hashable, Error, LocalizedError, Sendable {
 public struct Answer: Hashable, Sendable {
 	private let response: Data
 	init(response: Data) { self.response = response }
+	/// A result on its own, as the server sends it. Nil if it isn't JSON.
+	init?(body: Data) {
+		guard (try? JSONSerialization.jsonObject(with: body, options: .fragmentsAllowed)) != nil else { return nil }
+		response = Data("{\"result\":".utf8) + body + Data("}".utf8)
+	}
 	public init(_ result: JSONValue) { response = (try? JSONEncoder().encode(["result": result])) ?? Data() }
 
 	private struct Envelope<T: Decodable>: Decodable { var result: T }
@@ -23,7 +28,7 @@ public struct Answer: Hashable, Sendable {
 	public var json: JSONValue { (try? decode(JSONValue.self)) ?? .null }
 }
 
-/// What became of a request. The difference between the last two decides whether it may be sent again.
+/// What became of a request. The difference between `neverRan` and `unknown` decides whether it may be sent again.
 public enum CallOutcome: Hashable, Sendable {
 	/// It ran, and this is the result.
 	case finished(Answer)
@@ -33,6 +38,8 @@ public enum CallOutcome: Hashable, Sendable {
 	case neverRan(String)
 	/// It may have run. Never send it again without a person checking.
 	case unknown(String)
+	/// It may have run, or be running, and sending it again with the same key settles it. Only for a transport that reuses keys.
+	case pending(String)
 }
 
 struct BridgeRequest: Codable {
@@ -80,6 +87,11 @@ public struct RequestID: Hashable, Codable, Sendable, CustomStringConvertible {
 		try c.encode(text)
 	}
 	public var description: String { text }
+	/// The same ID as a UUID, for the server.
+	public var uuid: String {
+		let t = Array(text)
+		return [t[0..<8], t[8..<12], t[12..<16], t[16..<20], t[20..<32]].map { String($0) }.joined(separator: "-")
+	}
 }
 
 /// The protocol's rules, apart from any files or time, so every state can be tested.

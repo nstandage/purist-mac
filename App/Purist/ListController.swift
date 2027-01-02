@@ -212,23 +212,7 @@ final class ListController: NSViewController, NSTableViewDataSource, NSTableView
 		return item
 	}
 	/// Where a drop would put tasks, or nil where the order is not the note's own.
-	private func spot(_ row: Int, _ operation: NSTableView.DropOperation) -> Spot? {
-		let note: String
-		switch content.route {
-		case .inbox: note = AppModel.shared.store.snapshot?.settings.inboxFile ?? ""
-		case .project(let path): note = path
-		default: return nil
-		}
-		func own(_ i: Int) -> ListRow? {
-			guard content.items.indices.contains(i), let r = content.items[i].row, r.task.ref.path == note, r.standing == .listed else { return nil }
-			return r
-		}
-		if operation == .on { return own(row).map { .under($0.id.task) } }
-		if let next = own(row) { return .before(next.id.task) }
-		// Below the last one: after it, at the outermost level.
-		guard let last = own(row - 1) else { return nil }
-		return .after(last.id.chain[0])
-	}
+	private func spot(_ row: Int, _ operation: NSTableView.DropOperation) -> Spot? { content.spot(at: row, on: operation == .on, inbox: AppModel.shared.store.snapshot?.settings.inboxFile ?? "") }
 	func tableView(_ t: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int, proposedDropOperation op: NSTableView.DropOperation) -> NSDragOperation {
 		let ids = Self.tasks(info)
 		switch spot(row, op) {

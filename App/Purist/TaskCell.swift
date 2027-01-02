@@ -76,7 +76,7 @@ enum RowText {
 			if let help = d.help { a[.toolTip] = help }
 			if let icon = d.icon {
 				let attachment = NSTextAttachment()
-				attachment.image = Icons.symbol(Icons.symbol(icon), d.help)
+				attachment.image = Icons.symbol(icon.symbol, d.help)
 					.withSymbolConfiguration(.init(pointSize: 9.5, weight: .regular).applying(.init(paletteColors: [color])))
 				let s = NSMutableAttributedString(attachment: attachment)
 				s.addAttributes(a, range: NSRange(location: 0, length: s.length))

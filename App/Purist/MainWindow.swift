@@ -175,17 +175,7 @@ extension MainWindowController {
 	func jump() {
 		Palette.shared.open(over: window, "Jump to…") { [weak self] typed in
 			guard let s = AppModel.shared.store.snapshot else { return [] }
-			@MainActor func item(_ name: String, _ label: String, _ route: Route) -> Palette.Item { .init(title: name, label: label, dimmed: false) { self?.go(route); self?.focusList() } }
-			let words = typed.lowercased().split(separator: " ")
-			let others = ([("Inbox", "", Route.inbox), ("Upcoming", "", .upcoming)] + s.perspectives.map { ($0.name, "Perspective", .perspective($0.id)) } + s.tags.map { ($0.name, "Tag", .tag($0.tag)) })
-				.filter { o in words.allSatisfy { o.0.localizedCaseInsensitiveContains($0) } }.map { item($0.0, $0.1, $0.2) }
-			let projects = PlaceSearch.matches(typed, projects: s.projects).map { p -> Palette.Item in
-				guard case .project(let path, let name) = p.destination else { fatalError() }
-				var i = item(name, p.label.isEmpty ? "Project" : p.label, .project(path))
-				i.dimmed = p.dimmed
-				return i
-			}
-			return others + projects
+			return s.jump(typed).map { p in .init(title: p.title, label: p.label, dimmed: p.dimmed) { self?.go(p.route); self?.focusList() } }
 		}
 	}
 	/// Puts the cursor in the toolbar's search field, or opens a search box when the toolbar has no room for it.
@@ -196,18 +186,11 @@ extension MainWindowController {
 	/// Open tasks with every word that was typed.
 	func found(_ typed: String) -> [Palette.Item] {
 		let store = AppModel.shared.store
-		guard let s = store.snapshot, !typed.isEmpty else { return [] }
-		let words = typed.split(separator: " ")
-		return s.tasks.values.filter { t in words.allSatisfy { t.text.localizedCaseInsensitiveContains($0) } }
-			.sorted { a, b in
-				let order = a.text.localizedStandardCompare(b.text)
-				return order == .orderedSame ? a.key < b.key : order == .orderedAscending
-			}
-			.prefix(100).compactMap { t in
-				guard let id = store.tracker.id(t.key) else { return nil }
-				let place = t.ref.path == s.settings.inboxFile ? "Inbox" : s.project(t.ref.path)?.name ?? ((t.ref.path as NSString).lastPathComponent as NSString).deletingPathExtension
-				return Palette.Item(title: t.text, label: place, dimmed: false) { [weak self] in self?.reveal(id, t); self?.focusList() }
-			}
+		guard let s = store.snapshot else { return [] }
+		return s.tasks(matching: typed).compactMap { t in
+			guard let id = store.tracker.id(t.key) else { return nil }
+			return Palette.Item(title: t.text, label: s.placeName(t.ref.path), dimmed: false) { [weak self] in self?.reveal(id, t); self?.focusList() }
+		}
 	}
 
 	/// Goes to the list a task lives in and selects it, opening what it is under.
@@ -315,21 +298,14 @@ final class ActionItem: NSMenuItem {
 @MainActor
 enum Ask {
 	private static var actions: Actions { AppModel.shared.actions }
-	private static func name(_ roots: [TaskID]) -> String { roots.count == 1 ? "“\(actions.task(roots[0])?.text ?? "")”" : "\(roots.count) tasks" }
-
-	/// Asks when open subtasks would go too, unless Purist's own setting says not to.
-	static func closing(_ ids: [TaskID], _ verb: String, then: @escaping () -> Void) {
-		let under = actions.under(ids), roots = actions.roots(ids)
-		guard under > 0, AppModel.shared.store.snapshot?.settings.confirmSubtasks ?? true else { return then() }
-		Alerts.confirm("\(verb) \(name(roots)) and \(under) subtask\(under == 1 ? "" : "s")?", "The subtasks under \(roots.count == 1 ? "it" : "them") go too. You can undo this.", button: verb, then: then)
+	private static func ask(_ q: Question?, then: @escaping () -> Void) {
+		guard let q else { return then() }
+		Alerts.confirm(q.title, q.text, button: q.button, destructive: q.destructive, then: then)
 	}
-	static func deleting(_ ids: [TaskID], then: @escaping ([TaskID]) -> Void) {
-		let more = actions.linesUnder(ids), roots = actions.roots(ids)
-		guard more > 0 else { return then(ids) }
-		Alerts.confirm("Delete \(name(roots))?", "\(more) subtask\(more == 1 ? "" : "s") or note\(more == 1 ? "" : "s") under \(roots.count == 1 ? "it" : "them") will be deleted too. You can undo this.", button: "Delete", destructive: true) { then(ids) }
-	}
+	static func closing(_ ids: [TaskID], _ verb: String, then: @escaping () -> Void) { ask(actions.questionBeforeClosing(ids, verb), then: then) }
+	static func deleting(_ ids: [TaskID], then: @escaping ([TaskID]) -> Void) { ask(actions.questionBeforeDeleting(ids)) { then(ids) } }
 	static func deleting(_ p: Perspective, then: @escaping () -> Void) {
-		Alerts.confirm("Delete the perspective “\(p.name)”?", "This can’t be undone. No tasks are deleted.", button: "Delete", destructive: true) {
+		ask(.deleting(p)) {
 			AppModel.shared.lists.delete(p) { if $0 { AppModel.shared.windows.filter { $0.route == .perspective(p.id) }.forEach { $0.go(.inbox) }; then() } }
 		}
 	}
