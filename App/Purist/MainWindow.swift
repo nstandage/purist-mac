@@ -61,6 +61,7 @@ extension MainWindowController {
 		case .editTitle where titleProject != nil, .due where titleProject != nil, .start where titleProject != nil, .openInObsidian where titleProject != nil: return true
 		case .editTitle, .editNote: return openTasks.count == 1 && selectedTasks.count == 1
 		case .complete, .goToProject: return !selectedTasks.isEmpty
+		case .skip: return !openTasks.isEmpty && openTasks.allSatisfy { actions.task($0)?.recurrence != nil }
 		case .undo: return !actions.undoSteps.isEmpty
 		case .favorite3, .favorite4, .favorite5, .favorite6, .favorite7, .favorite8, .favorite9: return (snapshot?.favorites.count ?? 0) > c.favorite!
 		default: return !c.isForTasks || !openTasks.isEmpty
@@ -79,6 +80,7 @@ extension MainWindowController {
 			if focus == .sidebar { sidebar.renameSelected() } else if titleProject != nil { inspect(inspector.name) } else if let id = list.selection.first { list.editTitle(id) }
 		case .editNote: inspect(inspector.note)
 		case .complete: toggleDone(selectedTasks)
+		case .skip: actions.skip(openTasks)
 		case .cancel:
 			let ids = openTasks
 			Ask.closing(ids, "Cancel") { [actions] in actions.cancel(ids) }
@@ -224,6 +226,7 @@ extension MainWindowController {
 		let closed = selectedTasks.allSatisfy { AppModel.shared.store.closed[$0] != nil }
 		func add(_ c: Command, _ title: String? = nil) { menu.addItem(MainMenu.item(c, title)) }
 		add(.complete, closed ? "Reopen" : "Complete")
+		if canRun(.skip) { add(.skip) }
 		add(.cancel)
 		menu.addItem(.separator())
 		add(.flag); add(.due); add(.start); add(.scheduled); add(.recurrence); add(.editTitle, "Edit Title"); add(.editNote)

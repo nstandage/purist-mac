@@ -5,7 +5,7 @@ import PuristCore
 /// Everything a key can do in the main window. The one table of shortcuts.
 enum Command: String, CaseIterable {
 	case newBelow, newAbove, newTask, editTitle, editNote
-	case complete, cancel, delete, flag, priority
+	case complete, skip, cancel, delete, flag, priority
 	case due, start, scheduled, recurrence
 	case move, goToProject, openInObsidian
 	case close, open, cleanUp, back, nextArea
@@ -20,6 +20,7 @@ enum Command: String, CaseIterable {
 		case .editTitle: "Edit Title or Rename"
 		case .editNote: "Edit Note"
 		case .complete: "Complete or Reopen"
+		case .skip: "Skip This Time"
 		case .cancel: "Cancel Task"
 		case .delete: "Delete"
 		case .flag: "Flag"
@@ -61,6 +62,7 @@ enum Command: String, CaseIterable {
 		case .editTitle: [k(kVK_ANSI_E), k(kVK_Return, .command)]
 		case .editNote: [k(kVK_ANSI_E, .shift)]
 		case .complete: [k(kVK_Space)]
+		case .skip: [k(kVK_ANSI_X, .shift)]
 		case .cancel: [k(kVK_ANSI_X)]
 		case .delete: [k(kVK_Delete, .command)]
 		case .flag: [k(kVK_ANSI_F)]
@@ -94,7 +96,7 @@ enum Command: String, CaseIterable {
 		}
 	}
 	/// Needs a task.
-	var isForTasks: Bool { [.complete, .cancel, .delete, .flag, .priority, .due, .start, .scheduled, .recurrence, .move, .goToProject, .openInObsidian, .editTitle, .editNote].contains(self) }
+	var isForTasks: Bool { [.complete, .skip, .cancel, .delete, .flag, .priority, .due, .start, .scheduled, .recurrence, .move, .goToProject, .openInObsidian, .editTitle, .editNote].contains(self) }
 }
 
 extension Preferences {

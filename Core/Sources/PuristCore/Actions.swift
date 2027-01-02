@@ -219,6 +219,19 @@ public final class Actions {
 		}
 	}
 
+	/// Moves repeating tasks to their next date, counted from the one they have. Purist works it out, so the rows change once it answers.
+	public func skip(_ ids: [TaskID]) {
+		let ids = roots(ids).filter { store.closed[$0] == nil }
+		guard !ids.isEmpty, isOnline() else { return }
+		onTouched(ids)
+		inTurn { [self] in
+			guard let r = refs(ids) else { return gone(title(ids)) }
+			let old = ids.compactMap(ref)
+			guard let result = await send("tasks.skip", ["refs": r], title: title(ids), what: "Skip") else { return }
+			follow(old, result)
+		}
+	}
+
 	/// Opens finished tasks again.
 	public func reopen(_ ids: [TaskID]) {
 		let ids = Array(Set(ids.compactMap { store.closed[$0]?.root }))

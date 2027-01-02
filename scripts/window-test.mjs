@@ -129,6 +129,7 @@ try {
 	await trip('No leaves it alone', [go(A), ['no'], sel('ZZW parent'), key('space')], (n) => [n[A] === mine[A], ''], 0);
 	await trip('a repeating task leaves its next occurrence', [go(A), sel('ZZW weekly'), key('space')], (n, w) => [n[A].split('ZZW weekly').length === 3 && w.rows.includes('ZZW weekly') && w.rows.includes('ZZW weekly (completed)'), '']);
 	await trip('and reopening removes it again', [go(A), sel('ZZW weekly'), key('space'), settle, sel('ZZW weekly'), ['run', 'cleanUp']], (n, w) => [w.rows.filter((r) => r.includes('weekly')).length === 1, '']);
+	await trip('⇧X skips to the next date', [go(A), sel('ZZW weekly'), key('shift+x')], (n, w) => [find(n[A], 'ZZW weekly') === `- [ ] #task ZZW weekly 🔁 every week 📅 ${day(7)}` && w.rows.some((r) => r.startsWith('ZZW weekly') && !/completed|cancelled/.test(r)), find(n[A], 'ZZW weekly')]);
 	await trip('X cancels', [go(A), sel('ZZW plain'), key('x')], (n, w) => [/\[-\]/.test(find(n[A], 'ZZW plain')) && w.rows.includes('ZZW plain (cancelled)'), '']);
 	await trip('⌘⌫ deletes, with what is under it', [go(A), sel('ZZW parent'), key('cmd+delete')], (n, w) => [titles(n[A]) === '0 ZZW weekly 0 ZZW plain 0 ZZW last' && !n[A].includes('deep note') && !w.rows.some((r) => r.includes('parent')), titles(n[A])]);
 	await trip('F flags several, with one undo', [go(A), sel('ZZW plain', 'ZZW last'), key('f')], (n, w) => [find(n[A], 'ZZW plain').includes('⏫') && find(n[A], 'ZZW last').includes('⏫') && w.undo.length === 1, '']);

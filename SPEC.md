@@ -224,6 +224,7 @@ Onto a project or Inbox moves them. Within a project or Inbox view, dragging reo
 | M | Move |
 | F / ⇧F | Flag / priority |
 | X | Cancel |
+| ⇧X | Skip a repeating task to its next date |
 | ⌘⌫ | Delete |
 | Z | Process Inbox |
 | ⌘Z / ⇧⌘Z | Undo / redo where supported (undo is required, redo is not) |

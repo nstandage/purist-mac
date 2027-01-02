@@ -56,7 +56,7 @@ enum MainMenu {
 			item("Select All", #selector(NSText.selectAll(_:)), "a"),
 		])
 		menu("Task", [
-			Self.item(.complete), Self.item(.cancel), .separator(), Self.item(.editTitle), Self.item(.editNote), Self.item(.flag), Self.item(.priority), Self.item(.due), Self.item(.start), Self.item(.scheduled), Self.item(.recurrence),
+			Self.item(.complete), Self.item(.skip), Self.item(.cancel), .separator(), Self.item(.editTitle), Self.item(.editNote), Self.item(.flag), Self.item(.priority), Self.item(.due), Self.item(.start), Self.item(.scheduled), Self.item(.recurrence),
 			.separator(), Self.item(.move), Self.item(.goToProject), Self.item(.openInObsidian), .separator(), Self.item(.processInbox), .separator(), Self.item(.delete),
 		])
 		menu("Go", [Self.item(.inbox), Self.item(.upcoming), .separator(), Self.item(.jump), Self.item(.search)])
