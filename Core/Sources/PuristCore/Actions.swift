@@ -33,6 +33,18 @@ public struct TaskChanges: Hashable, Sendable {
 	}
 }
 
+public enum TaskDate: Hashable, Sendable {
+	case start, due, scheduled
+	var path: KeyPath<PuristTask, String?> { switch self { case .start: \.start; case .due: \.due; case .scheduled: \.scheduled } }
+	func changes(_ day: String?) -> TaskChanges {
+		switch self {
+		case .start: TaskChanges(start: .some(day))
+		case .due: TaskChanges(due: .some(day))
+		case .scheduled: TaskChanges(scheduled: .some(day))
+		}
+	}
+}
+
 public enum Spot: Hashable, Sendable {
 	case inbox
 	case project(String)
@@ -50,6 +62,9 @@ public final class Actions {
 	/// Completions waiting in the queue, and the tasks they finish.
 	private var queued: [UUID: TaskID] = [:]
 	private var running = 0
+	/// Dates asked for that the lists may not show yet, so pressing “+1 day” three times quickly adds three.
+	private var asked: [DateKey: (day: String?, token: UUID)] = [:]
+	private struct DateKey: Hashable { var id: TaskID; var field: TaskDate }
 	public private(set) var undoSteps: [Step] = []
 	/// Something went wrong: a title and why.
 	public var onProblem: (String, String) -> Void = { _, _ in }
@@ -256,6 +271,7 @@ public final class Actions {
 		let ids = ids.filter { store.closed[$0] == nil }
 		guard !ids.isEmpty, !changes.isEmpty || notes != nil, isOnline() else { return }
 		onTouched(ids)
+		for (field, value) in [(TaskDate.due, changes.due), (.start, changes.start), (.scheduled, changes.scheduled)] where value != nil { for id in ids { asked[DateKey(id: id, field: field)] = nil } }
 		let keys = Set(ids.compactMap(store.tracker.key))
 		store.showEarly { s in for k in keys { if var t = s.tasks[k] { changes.apply(to: &t); s.tasks[k] = t } } }
 		inTurn { [self] in
@@ -266,6 +282,28 @@ public final class Actions {
 			if let notes { p["notes"] = .string(notes.new); p["notesWere"] = .string(notes.old) }
 			guard let result = await send("tasks.edit", .object(p), title: changes.text ?? title(ids), what: notes.map { "Edit note:\n\($0.new)" } ?? "Edit", keep: changes.text != nil || notes != nil) else { return }
 			follow(old, result)
+		}
+	}
+	/// Changes one date of each task, counting from its own. Tasks that end up on different days are changed, and undone, a day at a time.
+	public func change(_ field: TaskDate, of ids: [TaskID], _ change: DayChange, today: String = Day.today()) {
+		guard !ids.isEmpty, isOnline() else { return }
+		var groups: [(day: String?, ids: [TaskID])] = []
+		for id in ids where store.closed[id] == nil {
+			guard let task = task(id) else { continue }
+			let was = asked[DateKey(id: id, field: field)].map(\.day) ?? task[keyPath: field.path]
+			let now = change.apply(to: was, today: today)
+			guard now != was else { continue }
+			if let i = groups.firstIndex(where: { $0.day == now }) { groups[i].ids.append(id) } else { groups.append((now, [id])) }
+		}
+		for g in groups {
+			edit(g.ids, field.changes(g.day))
+			let token = UUID(), keys = g.ids.map { DateKey(id: $0, field: field) }
+			for k in keys { asked[k] = (g.day, token) }
+			inTurn { [self] in
+				guard keys.contains(where: { asked[$0]?.token == token }) else { return }
+				await store.refresh()
+				for k in keys where asked[k]?.token == token { asked[k] = nil }
+			}
 		}
 	}
 	/// Tells the store which line each task is on now.
@@ -360,6 +398,7 @@ public final class Actions {
 
 	public func undo() {
 		guard isOnline() else { return }
+		asked = [:]
 		inTurn { [self] in
 			guard let step = undoSteps.popLast() else { return }
 			switch await outbox.perform(OutboxItem(method: "changes.undo", params: ["id": .string(step.changeID)], title: "Undo \(step.label)", detail: "Undo", waits: false)) {

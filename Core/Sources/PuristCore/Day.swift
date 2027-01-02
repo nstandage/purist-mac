@@ -33,6 +33,26 @@ public enum Day {
 		let c = utc.dateComponents([.year, .month, .day], from: moved)
 		return text(c.year!, c.month!, c.day!)
 	}
+	/// The same day of another month, or that month's last day if it is shorter.
+	public static func addingMonths(_ count: Int, to day: String) -> String {
+		guard let date = date(day), let moved = utc.date(byAdding: .month, value: count, to: date) else { return day }
+		let c = utc.dateComponents([.year, .month, .day], from: moved)
+		return text(c.year!, c.month!, c.day!)
+	}
+	/// Six weeks that hold the day's month. `firstWeekday` 1 is Sunday.
+	public static func monthGrid(_ day: String, firstWeekday: Int) -> [String] {
+		let first = day.prefix(8) + "01"
+		let before = (weekday(String(first)) - firstWeekday + 7) % 7
+		return (0..<42).map { adding($0 - before, to: String(first)) }
+	}
+	public static func monthTitle(_ day: String, locale: Locale = .current) -> String {
+		guard let date = date(day) else { return day }
+		let f = DateFormatter()
+		f.locale = locale
+		f.timeZone = TimeZone(identifier: "UTC")
+		f.setLocalizedDateFormatFromTemplate("MMMMy")
+		return f.string(from: date)
+	}
 	/// 1 is Sunday.
 	static func weekday(_ day: String) -> Int { date(day).map { utc.component(.weekday, from: $0) } ?? 1 }
 
@@ -50,5 +70,21 @@ public enum Day {
 		f.timeZone = TimeZone(identifier: "UTC")
 		f.setLocalizedDateFormatFromTemplate((weekday ? "EEE" : "") + (day.prefix(4) == today.prefix(4) ? "MMMd" : "MMMdy"))
 		return f.string(from: date)
+	}
+}
+
+/// What a button beside a date does to it.
+public enum DayChange: Hashable, Sendable {
+	case set(String), addDay, addWeek, addMonth, clear
+	/// Counts from the date it has, or from today if there is none.
+	public var counts: Bool { switch self { case .addDay, .addWeek, .addMonth: true; default: false } }
+	public func apply(to day: String?, today: String) -> String? {
+		switch self {
+		case .set(let d): d
+		case .addDay: Day.adding(1, to: day ?? today)
+		case .addWeek: Day.adding(7, to: day ?? today)
+		case .addMonth: Day.addingMonths(1, to: day ?? today)
+		case .clear: nil
+		}
 	}
 }

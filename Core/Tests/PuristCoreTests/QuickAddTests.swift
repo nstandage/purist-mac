@@ -26,6 +26,23 @@ import Testing
 	}
 }
 
+@Suite struct DayChangeTests {
+	@Test(arguments: [
+		(.set("2027-03-01"), "2027-01-31", "2027-03-01"), (.clear, "2027-01-31", nil), (.addDay, "2027-01-31", "2027-02-01"), (.addWeek, "2026-12-28", "2027-01-04"),
+		(.addMonth, "2027-01-31", "2027-02-28"), (.addMonth, "2028-01-31", "2028-02-29"), (.addMonth, "2026-12-15", "2027-01-15"), (.addDay, nil, "2027-06-11"), (.addMonth, nil, "2027-07-10"),
+	] as [(DayChange, String?, String?)])
+	func changes(_ change: DayChange, _ was: String?, _ now: String?) { #expect(change.apply(to: was, today: "2027-06-10") == now) }
+	@Test func aMonthIsSixWholeWeeks() {
+		// January 2027 starts on a Friday.
+		let sunday = Day.monthGrid("2027-01-20", firstWeekday: 1), monday = Day.monthGrid("2027-01-20", firstWeekday: 2)
+		#expect(sunday.count == 42 && sunday[0] == "2026-12-27" && sunday[5] == "2027-01-01")
+		#expect(monday[0] == "2026-12-28" && monday[41] == "2027-02-07")
+		// August 2027 starts on a Sunday.
+		#expect(Day.monthGrid("2027-08-31", firstWeekday: 1)[0] == "2027-08-01")
+		#expect(Day.monthTitle("2027-08-31", locale: Locale(identifier: "en_US")) == "August 2027")
+	}
+}
+
 @Suite struct PlaceSearchTests {
 	func names(_ typed: String) -> [String] {
 		let projects = [

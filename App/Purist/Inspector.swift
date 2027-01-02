@@ -45,18 +45,77 @@ final class DayField: NSTextField {
 	}
 }
 
+/// The buttons that go with a date field: clear and a calendar beside it, and quick changes under it.
+@MainActor
+final class DayButtons: NSObject {
+	let field: DayField
+	let calendar = NSButton()
+	let quick = NSStackView()
+	let clear = NSButton()
+	private var changes: [(button: NSButton, change: () -> DayChange)] = []
+	var onChange: ((DayChange) -> Void)?, onCalendar: (() -> Void)?
+	/// Whether there is a date to clear.
+	var hasDay = false { didSet { enable() } }
+
+	init(_ field: DayField) {
+		self.field = field
+		super.init()
+		func add(_ title: String, _ help: String, _ change: @escaping () -> DayChange) {
+			let b = NSButton()
+			b.title = title
+			b.bezelStyle = .accessoryBarAction
+			b.controlSize = .small
+			b.font = .systemFont(ofSize: 10)
+			b.toolTip = help
+			b.setAccessibilityLabel("\(field.name): \(help)")
+			b.target = self
+			b.action = #selector(pressed)
+			// The fields keep the keyboard, and Tab goes from one to the next.
+			b.refusesFirstResponder = true
+			changes.append((b, change))
+			quick.addArrangedSubview(b)
+		}
+		add("Today", "Today") { .set(Day.today()) }
+		add("+1d", "Add a day") { .addDay }
+		add("+1w", "Add a week") { .addWeek }
+		add("+1m", "Add a month") { .addMonth }
+		quick.spacing = 3
+		quick.distribution = .fillProportionally
+		clear.title = "Clear"
+		changes.append((clear, { .clear }))
+		for (b, symbol, help, action) in [(clear, "xmark.circle.fill", "Clear the date", #selector(pressed)), (calendar, "calendar", "Choose a day", #selector(calendarPressed))] {
+			b.image = Icons.symbol(symbol, help)
+			b.imagePosition = .imageOnly
+			b.isBordered = false
+			b.toolTip = help
+			b.setAccessibilityLabel("\(field.name): \(help)")
+			b.target = self
+			b.action = action
+			b.refusesFirstResponder = true
+		}
+		clear.contentTintColor = .tertiaryLabelColor
+	}
+	func enable() {
+		for b in changes.map(\.button) + [calendar] { b.isEnabled = field.isEnabled }
+		clear.isHidden = !field.isEnabled || !hasDay
+	}
+	func press(_ title: String) { changes.first { $0.button.title == title }?.button.performClick(nil) }
+	@objc private func pressed(_ sender: NSButton) { if let c = changes.first(where: { $0.button === sender }) { onChange?(c.change()) } }
+	@objc private func calendarPressed() { onCalendar?() }
+}
+
 /// A line of the inspector: what it is on the left, the field on the right, and perhaps something under the field.
 private final class InspectorRow: NSStackView {
-	convenience init(_ title: String, _ field: NSView, _ under: NSView? = nil) {
+	convenience init(_ title: String, _ field: NSView, _ under: NSView...) {
 		let label = NSTextField(labelWithString: title)
 		label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
 		label.textColor = .secondaryLabelColor
 		label.alignment = .right
 		label.widthAnchor.constraint(equalToConstant: 64).isActive = true
-		let right = NSStackView(views: [field] + (under.map { [$0] } ?? []))
+		let right = NSStackView(views: [field] + under)
 		right.orientation = .vertical
 		right.alignment = .leading
-		right.spacing = 2
+		right.spacing = 3
 		right.detachesHiddenViews = true
 		for v in right.arrangedSubviews { v.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true }
 		self.init(views: [label, right])
@@ -79,6 +138,8 @@ final class Inspector: NSViewController, NSTextFieldDelegate, NSTextViewDelegate
 
 	let name = NSTextField(), place = TabButton(), go = NSButton()
 	let priority = TabPopUp(), due = DayField("Due"), start = DayField("Start"), scheduled = DayField("Scheduled"), recurrence = NSTextField()
+	private(set) lazy var dayButtons = [start, due, scheduled].map(DayButtons.init)
+	private(set) var popover: NSPopover?
 	let note = NoteView()
 	private let noteScroll = NSScrollView(), noteLabel = NSTextField(labelWithString: "Note")
 	let status = TabPopUp(), sequential = TabButton(), area = TabPopUp(), parentProject = TabButton()
@@ -145,12 +206,20 @@ final class Inspector: NSViewController, NSTextFieldDelegate, NSTextViewDelegate
 		for f in [due, start, scheduled] { f.bare = true }
 		for c in [name, place, priority, recurrence, status, area, parentProject, due, start, scheduled] as [NSControl] { c.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
 
+		func dayRow(_ b: DayButtons) -> InspectorRow {
+			b.onChange = { [weak self] in self?.change(b.field, $0) }
+			b.onCalendar = { [weak self] in self?.openCalendar(b) }
+			b.field.setContentHuggingPriority(.init(1), for: .horizontal)
+			let line = NSStackView(views: [b.field, b.clear, b.calendar])
+			line.spacing = 6
+			return InspectorRow(b.field.name, line, b.field.label, b.quick)
+		}
 		let where_ = NSStackView(views: [place, go])
 		place.setContentHuggingPriority(.init(1), for: .horizontal)
 		// In the order they are read, which is also the order Tab takes.
 		let whereRow = InspectorRow("Project", where_), statusRow = InspectorRow("Status", status)
-		let startRow = InspectorRow("Start", start, start.label), dueRow = InspectorRow("Due", due, due.label)
-		let scheduledRow = InspectorRow("Scheduled", scheduled, scheduled.label), repeatRow = InspectorRow("Repeat", recurrence)
+		let startRow = dayRow(dayButtons[0]), dueRow = dayRow(dayButtons[1])
+		let scheduledRow = dayRow(dayButtons[2]), repeatRow = InspectorRow("Repeat", recurrence)
 		let priorityRow = InspectorRow("Priority", priority), orderRow = InspectorRow("Order", sequential)
 		let areaRow = InspectorRow("Area", area), parentRow = InspectorRow("Parent", parentProject)
 		form = NSStackView(views: [name, whereRow, statusRow, startRow, dueRow, scheduledRow, repeatRow, priorityRow, orderRow, areaRow, parentRow])
@@ -192,7 +261,7 @@ final class Inspector: NSViewController, NSTextFieldDelegate, NSTextViewDelegate
 	/// Fills in the fields, except one that is being typed in.
 	func show(_ new: Subject) {
 		let same = new == subject
-		if !same { leaveField() }
+		if !same { leaveField(); popover?.close() }
 		subject = new
 		let busy = same ? editing : nil
 		var tasks: [PuristTask] = [], project: Project?
@@ -206,9 +275,11 @@ final class Inspector: NSViewController, NSTextFieldDelegate, NSTextViewDelegate
 		taskOnly.forEach { $0.isHidden = tasks.isEmpty }
 		projectOnly.forEach { $0.isHidden = project == nil }
 		if !tasks.isEmpty { fill(tasks, busy) } else if let project { fill(project, busy) }
+		dayButtons.forEach { $0.enable() }
 	}
 
 	private func setDay(_ f: DayField, _ days: [String?], _ busy: NSView?) {
+		dayButtons.first { $0.field === f }?.hasDay = days.contains { $0 != nil }
 		guard f !== busy else { return }
 		let all = Set(days)
 		f.set(all.count == 1 ? days[0].map { Day.relative($0, today: Day.today()) } ?? "" : "", placeholder: all.count > 1 ? "Multiple" : "")
@@ -304,6 +375,53 @@ final class Inspector: NSViewController, NSTextFieldDelegate, NSTextViewDelegate
 		journal.set("inspector", nil)
 	}
 	private func leaveField() { if let f = editing { save(f); view.window?.makeFirstResponder(nil) } }
+
+	// MARK: Date buttons
+
+	/// A button beside a date. Anything being typed is saved first, unless this replaces it.
+	func change(_ f: DayField, _ change: DayChange) {
+		let wasTyping = editing != nil
+		if f.isChanged, !change.counts || f.input == .unreadable {
+			f.set(f.shown, placeholder: f.placeholderString ?? "")
+			f.currentEditor()?.string = f.stringValue
+		}
+		leaveField()
+		switch subject {
+		case .nothing: break
+		case .tasks(let ids): actions.change(f === due ? .due : f === start ? .start : .scheduled, of: ids, change)
+		case .project(let path):
+			guard let p = store.snapshot?.project(path) else { break }
+			let was = f === due ? p.due : p.start, now = change.apply(to: was, today: Day.today())
+			if now != was { AppModel.shared.projects.update(path, [f === due ? "due" : "start": now.json]) }
+		}
+		if wasTyping { onLeave?() }
+	}
+	/// The day every selected task has, if they agree.
+	private func day(_ f: DayField) -> String? {
+		let all: Set<String?> = switch subject {
+		case .nothing: []
+		case .tasks(let ids): Set(ids.compactMap(actions.task).map { f === due ? $0.due : f === start ? $0.start : $0.scheduled })
+		case .project(let path): [f === due ? store.snapshot?.project(path)?.due : store.snapshot?.project(path)?.start]
+		}
+		return all.count == 1 ? all.first! : nil
+	}
+	func makeCalendar(_ f: DayField) -> CalendarView {
+		CalendarView(chosen: day(f), today: Day.today()) { [weak self] day in
+			self?.popover?.close()
+			self?.change(f, .set(day))
+		}
+	}
+	private func openCalendar(_ b: DayButtons) {
+		// Pressing the button again puts it away.
+		if let popover, popover.isShown { return popover.close() }
+		let content = NSViewController(), p = NSPopover(), calendar = makeCalendar(b.field)
+		content.view = calendar
+		p.contentViewController = content
+		p.behavior = .transient
+		popover = p
+		p.show(relativeTo: b.calendar.bounds, of: b.calendar, preferredEdge: .minX)
+		calendar.window?.makeFirstResponder(calendar)
+	}
 
 	@objc private func priorityChosen() { if case .tasks(let ids) = subject { actions.edit(ids, TaskChanges(priority: Priority.allCases[priority.indexOfSelectedItem])) } }
 	@objc private func movePressed() { onMove?() }

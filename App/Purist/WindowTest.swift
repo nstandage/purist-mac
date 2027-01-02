@@ -95,6 +95,31 @@ enum WindowTest {
 		case "mark": FileManager.default.createFile(atPath: s[1], contents: nil)
 		case "until": while !FileManager.default.fileExists(atPath: s[1]) { try? await Task.sleep(nanoseconds: 10_000_000) }
 		case "inspect": c.inspector.focus(["due": c.inspector.due, "start": c.inspector.start, "name": c.inspector.name][s[1]]!)
+		case "day": c.inspector.dayButtons.first { $0.field.name == s[1] }!.press(s[2])
+		case "popover":
+			// The real one, which needs a window on screen. Keys go to it as they would.
+			w.orderFrontRegardless()
+			c.inspector.dayButtons.first { $0.field.name == s[1] }!.calendar.performClick(nil)
+			try? await Task.sleep(nanoseconds: 500_000_000)
+			let shown = c.inspector.popover?.isShown == true, inside = c.inspector.popover?.contentViewController?.view.window
+			say(["popover": shown, "keyboard": inside?.firstResponder is CalendarView])
+			if let inside { for k in s.dropFirst(2) { PanelTest.send(k, to: inside) } }
+			let sent = Date()
+			while c.inspector.popover?.isShown == true, Date().timeIntervalSince(sent) < 3 { try? await Task.sleep(nanoseconds: 50_000_000) }
+			say(["popoverAfter": c.inspector.popover?.isShown == true, "took": Date().timeIntervalSince(sent), "visible": inside?.isVisible == true])
+			w.orderOut(nil)
+		case "calendar":
+			let view = c.inspector.makeCalendar(c.inspector.dayButtons.first { $0.field.name == s[1] }!.field)
+			if s[2] == "picture" {
+				view.frame.size = view.fittingSize
+				let f = NSWindow(contentRect: view.frame, styleMask: [], backing: .buffered, defer: true)
+				f.isReleasedWhenClosed = false
+				f.contentView = view
+				view.layoutSubtreeIfNeeded()
+				guard let frame = view.superview, let bitmap = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
+				frame.cacheDisplay(in: frame.bounds, to: bitmap)
+				try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: s[3]))
+			} else { view.click(s[2]) }
 		case "no": yes = false
 		case "yes": yes = true
 		case "drop":
