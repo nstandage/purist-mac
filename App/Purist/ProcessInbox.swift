@@ -2,21 +2,8 @@ import AppKit
 import Carbon.HIToolbox
 import PuristCore
 
-/// What can be done with the task in Process Inbox, with the keys Purist uses in Obsidian.
-enum ProcessAction: String, CaseIterable {
-	case move, edit, newProject, addToNewProject, skip, complete, cancel, delete
-	var title: String {
-		switch self {
-		case .move: "Move"
-		case .edit: "Edit Details"
-		case .newProject: "Turn into Project…"
-		case .addToNewProject: "Add to New Project…"
-		case .skip: "Skip"
-		case .complete: "Complete"
-		case .cancel: "Cancel Task"
-		case .delete: "Delete"
-		}
-	}
+/// The keys Purist uses in Obsidian.
+extension ProcessAction {
 	var standard: [Shortcut] {
 		switch self {
 		case .move: [Shortcut(kVK_Return, [])]
@@ -232,9 +219,7 @@ final class ProcessInbox: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTab
 	private func find(keep: Bool) {
 		guard let s = store.snapshot, let id = current, let task = actions.task(id) else { return }
 		let row = table.selectedRow, typed = search.stringValue.trimmingCharacters(in: .whitespaces)
-		var places = PlaceSearch.matches(typed, projects: s.projects, someday: false)
-		if typed.isEmpty, let linked = (task.parts ?? []).lazy.filter({ $0.kind == .link }).compactMap({ s.project(linkedTo: $0.target ?? "") }).first,
-			let i = places.firstIndex(where: { if case .project(linked.path, _) = $0.destination { return true }; return false }) { places.insert(places.remove(at: i), at: 0) }
+		let places = s.places(typed, linkedFrom: task)
 		choices = places.map { p in
 			Palette.Item(title: p.destination.name, label: p.label, dimmed: p.dimmed) { [weak self] in if case .project(let path, _) = p.destination { self?.file(id, to: .project(path)) } }
 		}

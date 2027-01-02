@@ -306,9 +306,7 @@ final class Inspector: NSViewController, NSTextFieldDelegate, NSTextViewDelegate
 		noteScroll.alphaValue = note.isEditable ? 1 : 0.5
 		for c in [due, start, scheduled, recurrence, priority, place] as [NSControl] { c.isEnabled = !closed }
 	}
-	private func placeName(_ path: String) -> String {
-		path == store.snapshot?.settings.inboxFile ? "Inbox" : store.snapshot?.project(path)?.name ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-	}
+	private func placeName(_ path: String) -> String { store.snapshot?.placeName(path) ?? path }
 
 	private func fill(_ p: Project, _ busy: NSView?) {
 		if busy !== name { nameWas = p.name; name.stringValue = p.name; name.isEnabled = true }

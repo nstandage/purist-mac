@@ -1,8 +1,10 @@
 // Checks that every view in the app reads the same as in Purist, in the test Obsidian: each row's title,
 // details, notes, depth and dimming, closed and with everything opened, and the sidebar.
 //   scripts/build.sh && node scripts/compare-views.mjs
+// The same for the iPhone app, in a booted simulator and through the development server:
+//   scripts/ios.sh && node scripts/compare-views.mjs --ios
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +17,16 @@ const cdp = await connect();
 if (realpathSync(await cdp.evaluate('app.vault.adapter.basePath')) !== vault) throw new Error(`Refusing: ${vault} is not open`);
 
 const file = join(mkdtempSync(join(tmpdir(), 'purist-dump-')), 'dump.json');
-execFileSync(join(root, '.build/xcode/Build/Products/Debug/Purist Dev.app/Contents/MacOS/Purist Dev'), ['--dump', file], { timeout: 180_000, stdio: 'inherit' });
+if (process.argv.includes('--ios')) {
+	const device = process.env.PURIST_DEVICE ?? 'booted', token = join(process.env.PURIST_BACKEND_REPO ?? join(homedir(), 'Developer/Purist-backend'), '.dev/token');
+	const simctl = (args, env = {}) => execFileSync('xcrun', ['simctl', ...args], { env: { ...process.env, DEVELOPER_DIR: process.env.DEVELOPER_DIR ?? '/Applications/Xcode.app/Contents/Developer', ...env } });
+	simctl(['install', device, join(root, '.build/ios/Build/Products/Debug-iphonesimulator/Purist.app')]);
+	simctl(['launch', '--terminate-running-process', device, 'com.nathanstandage.purist.ios.dev'], {
+		SIMCTL_CHILD_PURIST_RESET: '1', SIMCTL_CHILD_PURIST_DUMP: file, SIMCTL_CHILD_PURIST_TOKEN: readFileSync(token, 'utf8').trim(),
+		SIMCTL_CHILD_PURIST_SERVER: process.env.PURIST_SERVER ?? 'http://127.0.0.1:8799',
+	});
+	for (let i = 0; i < 300 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 100));
+} else execFileSync(join(root, '.build/xcode/Build/Products/Debug/Purist Dev.app/Contents/MacOS/Purist Dev'), ['--dump', file], { timeout: 180_000, stdio: 'inherit' });
 const mac = JSON.parse(readFileSync(file, 'utf8'));
 
 const obsidian = await cdp.evaluate(`await (async () => {

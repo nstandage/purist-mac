@@ -44,7 +44,7 @@ public struct Entry: Codable, Hashable, Sendable, Identifiable {
 			&& trimmed(recurrence).isEmpty && trimmed(note).isEmpty && priority == .none
 	}
 
-	public enum Field: String, Codable, Sendable { case text, project, start, due, scheduled, recurrence }
+	public enum Field: String, Codable, Sendable { case text, project, start, due, scheduled, recurrence, note }
 	/// The first thing that stops this being saved.
 	public var problem: (field: Field, message: String)? {
 		if trimmed(text).isEmpty { return (.text, destination.isList ? "Type the text to add." : "The task needs some text.") }
@@ -88,6 +88,9 @@ public struct Draft: Codable, Hashable, Sendable {
 	public init() {}
 
 	public var isEmpty: Bool { stack.isEmpty && form.isEmpty && (parked?.isEmpty ?? true) }
+
+	/// How many there are besides the one in the form, or its place in the stack.
+	public var others: Int { stack.count + (parked?.isEmpty == false ? 1 : 0) }
 
 	/// ⇧↩: puts the form on the stack, or back in its place, and starts another.
 	public mutating func commit() {
@@ -140,6 +143,7 @@ public struct Draft: Codable, Hashable, Sendable {
 		public var entry: UUID
 		public var field: Entry.Field
 		public var message: String
+		public init(entry: UUID, field: Entry.Field, message: String) { self.entry = entry; self.field = field; self.message = message }
 	}
 }
 
@@ -160,6 +164,7 @@ public struct DraftFile: Sendable {
 		try PrivateFile.write(JSONEncoder().encode(draft), to: discarded)
 		try save(Draft())
 	}
+	public var hasDiscarded: Bool { read(discarded).map { !$0.isEmpty } ?? false }
 	public func takeDiscarded() -> Draft? {
 		guard let draft = read(discarded), !draft.isEmpty else { return nil }
 		// Back in its place before the spare copy goes.

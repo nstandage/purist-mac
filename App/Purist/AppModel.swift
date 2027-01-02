@@ -46,7 +46,8 @@ final class AppModel {
 		actions.onMessage = { [weak self] text in self?.window?.flash(text) }
 		actions.onTouched = { [weak self] ids in self?.windows.forEach { $0.touch(ids) } }
 		projects.onDependents = { titles, answer in
-			Alerts.confirm("Other tasks depend on this one", "\(titles.map { "“\($0)”" }.joined(separator: ", ")) \(titles.count == 1 ? "is" : "are") waiting for it. Turning it into a project removes its line, so that link will point at nothing.", button: "Continue", cancelled: { answer(false) }) { answer(true) }
+			let q = Question.dependents(titles)
+			Alerts.confirm(q.title, q.text, button: q.button, cancelled: { answer(false) }) { answer(true) }
 		}
 		projects.onRenamed = { [weak self] old, new in self?.windows.forEach { $0.renamed(old, new) } }
 	}

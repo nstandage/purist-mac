@@ -73,3 +73,33 @@ public struct ShareBox: Sendable {
 		return unreadable
 	}
 }
+
+/// What another app handed over, and the task it makes.
+public struct Shareable: Sendable {
+	public var title: String?
+	public var pageTitle: String?
+	public var selection: String?
+	public var urls: [String] = []
+	public var texts: [String] = []
+	public init() {}
+
+	/// The title is the page's, or the first line of the text. The link and the rest of the text are the note.
+	public var task: (title: String, note: String) {
+		func clean(_ s: String?) -> String? { s.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } }
+		func once(_ all: [String]) -> [String] { all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
+		var urls = once(urls.compactMap(clean)), texts = once((texts + [selection].compactMap { $0 }).compactMap(clean))
+		// Some apps share the link as text, alone or as well.
+		for t in texts where !t.contains(where: \.isWhitespace) && (t.hasPrefix("https://") || t.hasPrefix("http://")) { if !urls.contains(t) { urls.append(t) } }
+		texts.removeAll { urls.contains($0) }
+		var name = clean(pageTitle) ?? clean(title)
+		texts.removeAll { $0 == name }
+		if name == nil, let first = texts.first {
+			let lines = first.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: true).map(String.init)
+			name = clean(lines[0])
+			texts[0] = lines.count > 1 ? clean(lines[1]) ?? "" : ""
+		}
+		let line = (name ?? urls.first ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+		let note = urls.filter { $0 != line } + texts.filter { !$0.isEmpty }
+		return (line, note.joined(separator: "\n"))
+	}
+}

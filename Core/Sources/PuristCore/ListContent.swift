@@ -33,7 +33,7 @@ public struct DueProject: Hashable, Sendable {
 	public var late: Bool
 }
 
-public enum ListItem: Hashable, Sendable {
+public enum ListItem: Hashable, Identifiable, Sendable {
 	case header(section: String, title: String)
 	case dueProject(DueProject)
 	case row(ListRow)

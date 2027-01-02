@@ -191,6 +191,8 @@ public final class Outbox {
 			if retry == nil, next != nil, allowed(), halted == nil { start() }
 		}
 	}
+	/// Until everything has been sent, or has to wait for something.
+	public func settledForNow() async { await idle() }
 	/// For tests.
 	func idle() async { while let r = running { await r.value } }
 

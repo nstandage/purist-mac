@@ -65,7 +65,9 @@ public final class Actions {
 	/// Dates asked for that the lists may not show yet, so pressing “+1 day” three times quickly adds three.
 	private var asked: [DateKey: (day: String?, token: UUID)] = [:]
 	private struct DateKey: Hashable { var id: TaskID; var field: TaskDate }
-	public private(set) var undoSteps: [Step] = []
+	public private(set) var undoSteps: [Step] = [] { didSet { onSteps(oldValue.count < undoSteps.count ? undoSteps.last : nil) } }
+	/// The changes that can be undone have changed. Given the newest when one was added.
+	public var onSteps: (Step?) -> Void = { _ in }
 	/// Something went wrong: a title and why.
 	public var onProblem: (String, String) -> Void = { _, _ in }
 	/// Purist did it, with something to add.
@@ -146,10 +148,13 @@ public final class Actions {
 	private func gone(_ title: String) { onProblem("“\(title)” was not changed", "It is no longer where it was. The list has been read again."); store.refreshSoon() }
 
 	/// Why nothing but completing can be done now, or nil.
-	public var offline: String? { store.reach.problem }
+	public var offline: String? { store.reach.problem ?? blocked }
+	/// Why Purist takes no changes, when it can be reached.
+	public var blocked: String?
+	var confirmsSubtasks: Bool { store.snapshot?.settings.confirmSubtasks ?? true }
 	private func isOnline() -> Bool {
 		guard let why = offline else { return true }
-		onProblem("Not while \(store.bridge.words.peer) can’t be reached", "\(why) You can still read the lists, complete tasks and add new ones.")
+		onProblem(store.reach.problem == nil ? "Changes are turned off" : "Not while \(store.bridge.words.peer) can’t be reached", "\(why) You can still read the lists, complete tasks and add new ones.")
 		return false
 	}
 

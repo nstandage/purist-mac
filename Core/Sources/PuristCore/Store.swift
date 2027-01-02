@@ -25,6 +25,7 @@ public final class Store {
 	public struct Change: Sendable {
 		/// False when only the time or the connection changed, so there is nothing to redraw.
 		public var snapshot: Bool
+		public init(snapshot: Bool) { self.snapshot = snapshot }
 	}
 
 	public init(bridge: Transport, cache: SnapshotCache) {
