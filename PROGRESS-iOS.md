@@ -59,9 +59,10 @@ In `Purist-backend`. `go test -race ./...` passes, `scripts/check-openapi.rb` fi
 | Check | Result |
 |---|---|
 | `node scripts/compare-views.mjs --ios` | 168 of 168 lists, closed and with everything opened, and the sidebar's 73 items, read the same as in Purist's own screen in the test Obsidian. The Mac app is held to the same comparison |
-| `node scripts/ios-test.mjs` | 40 of 40, and the vault as it was |
-| `node scripts/ios-test.mjs --ipad` | 39 of 39, and the vault as it was. The fortieth is for the iPhone's tab bar and is skipped |
+| `node scripts/ios-test.mjs` | 40 of 40 in one run. Two tests and part of a third were added after it, and passed on their own with the other perspective test. The vault was as before each time |
+| `node scripts/ios-test.mjs --ipad` | 39 of 39 in one run, with the same additions after it. The iPhone's tab bar test is skipped |
 | `swift test` in `Core` | 102 of 102 |
+| Mac app in Release | Builds and is signed. `release.sh` is unchanged and finds what it needs, but only its build step was run |
 | `--dark Looks/testAudit`, iPhone and iPad | Passes. Home, a list, details and quick add were also looked at in dark mode |
 | Mac app after the shared changes | 12 of 12 for quick add and 134 of 134 for the main window |
 
@@ -76,19 +77,19 @@ Nothing lost and nothing doubled was tested with the server off and the app then
 | Inbox, Upcoming and its pills, perspectives, tags, projects by area | Home, or the iPad's sidebar | Comparison |
 | Stalled dot, on hold, not started, due soon and late | Home | Comparison |
 | Project order | Home, and Reorder in its menu | Comparison, live test |
-| Project name, status, start, due, sequential, area, parent | Project Details | Live test, except start, which is the same control as due |
+| Project name, status, start, due, sequential, area, parent | Project Details | Live test |
 | Projects due in Upcoming, with their tasks | Upcoming | Comparison |
 | Subtasks, breadcrumbs, triangles, notes | Lists | Comparison, live test |
 | Inherited dates, warning marker, dimming | Lists | Comparison |
 | Completing with subtasks, one undo, the setting that turns the question off | Circle | Live test, with the setting on and off |
 | Recurring tasks, and skipping | Circle, long press | Live test |
-| Select several: complete, move, cancel, delete, dates, undo | Select in the list's menu | Live test for dates and move. The rest call the same code as for one task |
+| Select several: complete, move, cancel, delete, dates, undo | Select in the list's menu | Live test, each undone byte for byte |
 | Add in the list, move under, reorder | Long press, drag | Live test |
 | Open in Obsidian | Long press, details | **In part.** The simulator has no Obsidian, so only the message for that was seen |
 | Process Inbox: all eight actions, title box, what is under a task, linked project first | Long press on Inbox, or its menu | Live test |
 | Turn into project, new project from the move list | Long press, Move | Live test |
 | Warning when other tasks depend on one | Before turning it into a project | Live test |
-| Perspectives: query, group by, only available, live preview, errors | New menu, list menu | Live test for query, preview, errors, saving and deleting |
+| Perspectives: query, group by, only available, live preview, errors | New menu, list menu | Live test for all of them |
 | Favorites: add, remove, reorder | List menu, and Reorder in Home's menu | Live test |
 | Search and jump | Home | Live test |
 | Quick add: every field, tags, stacking, list notes, drafts | Add button | Live test |
@@ -118,7 +119,7 @@ SwiftUI had nothing for these: asking a question above any sheet (`UIAlertContro
 
 ### Turning on Tailscale by itself
 
-On the phone: open Tailscale, tap your account picture, then **VPN On Demand**, and turn it on for Wi-Fi and cellular. The same steps are in the app, in Settings, Keeping Tailscale On. They are from memory of Tailscale's app and were **not checked** on a phone.
+On the phone: open Tailscale, tap your profile picture, then **VPN On Demand**, turn it on, and choose **Always** for Wi-Fi and for Cellular. Only one VPN app can do this at a time. The same steps are in the app, in Settings, Keeping Tailscale On. They follow [Tailscale's guide](https://tailscale.com/kb/1291/ios-vpn-on-demand) and were not tried on a phone.
 
 ### Not tested
 

@@ -12,6 +12,7 @@ struct PerspectiveEditor: View {
 	@State private var hasError = false
 	@State private var isSaving = false
 	@State private var problem: String?
+	@State private var failures = 0
 	@State private var asking = false
 
 	init(original: Perspective?) {
@@ -22,9 +23,9 @@ struct PerspectiveEditor: View {
 	}
 
 	var body: some View {
-		NavigationStack {
+		NavigationStack { ScrollViewReader { scroll in
 			Form {
-				if let problem { Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("perspectiveProblem") } }
+				if let problem { Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red).accessibilityIdentifier("perspectiveProblem") }.id("problem") }
 				Section {
 					TextField("Name", text: $draft.name).accessibilityIdentifier("perspectiveName")
 					HStack { TextField("Icon", text: $draft.icon, prompt: Text("star")).textInputAutocapitalization(.never).autocorrectionDisabled(); Image(systemName: Icon.name(lucide: draft.icon)).foregroundStyle(.tint) }
@@ -41,13 +42,15 @@ struct PerspectiveEditor: View {
 					Section { Button("Delete Perspective…", role: .destructive) { Alerts.ask(.deleting(original)) { remove(original) } } }
 				}
 			}
+			// Save can be pressed from further down, where the reason would not be seen.
+			.onChange(of: failures) { withAnimation { scroll.scrollTo("problem", anchor: .top) } }
 			.navigationTitle(original == nil ? "New Perspective" : "Edit Perspective").navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if draft == start { dismiss() } else { asking = true } } }
 				ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(isSaving || model.offline != nil).accessibilityIdentifier("savePerspective") }
 			}
 			.confirmationDialog("Discard your changes?", isPresented: $asking, titleVisibility: .visible) { Button("Discard", role: .destructive) { leave() } } message: { Text("This perspective has not been saved.") }
-		}
+		} }
 		.interactiveDismissDisabled(draft != start)
 		.onChange(of: draft) { model.journal.set("perspective", draft == start ? nil : .init(title: "Perspective “\(draft.name)”", text: draft.query)) }
 		.task(id: draft.query) {
@@ -61,7 +64,7 @@ struct PerspectiveEditor: View {
 	}
 	private func leave() { model.journal.set("perspective", nil); start = draft; dismiss() }
 	private func save() {
-		if let why = model.offline { problem = "\(why) Nothing was saved."; return }
+		if let why = model.offline { problem = "\(why) Nothing was saved."; failures += 1; return }
 		isSaving = true
 		problem = nil
 		model.lists.save(draft, over: original) { result in
@@ -72,6 +75,7 @@ struct PerspectiveEditor: View {
 				model.navigator.go(.perspective(id))
 			case .failure(let e):
 				problem = e.message
+				failures += 1
 				guard e.code == "perspective_changed", let now = try? e.details?["current"]?.decode(Perspective.self) else { return }
 				original = now
 				problem = "\(e.message) Save again to replace that version with this one."

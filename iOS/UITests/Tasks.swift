@@ -88,6 +88,29 @@ final class Order: TaskTests {
 		tap(button("Done"))
 		undo(2)
 	}
+	/// Completing, cancelling and deleting several at once, each undone in one step.
+	func testSeveralAtOnce() {
+		open("\(Z) One")
+		func select(_ titles: String...) {
+			tap(the("listMenu")); tap(button("Select"))
+			for t in titles { tap(row("\(Z) \(t)")) }
+			see(app.staticTexts["\(titles.count) Selected"])
+		}
+		select("weekly", "plain", "last")
+		tap(app.toolbars.buttons["Complete"].firstMatch)
+		until("all complete, and the next weekly one there") { line("\(Z) plain").contains("[x]") && line("\(Z) last").contains("[x]") && lines(one, "\(Z) weekly").count == 2 }
+		tap(button("Done")); undo()
+		select("plain", "last")
+		tap(app.toolbars.buttons["More"].firstMatch); tap(button("Cancel Task"))
+		until("both cancelled") { line("\(Z) plain").hasPrefix("- [-]") && line("\(Z) last").hasPrefix("- [-]") }
+		if button("Done").exists { button("Done").tap() }
+		undo()
+		select("parent", "last")
+		tap(app.toolbars.buttons["Delete"].firstMatch); tap(app.alerts.buttons["Delete"])
+		until("both gone, with what is under them, and nothing else") { lines(one, "- [ ]").count == 2 && !read(one).contains("a note") && read(one).contains("\(Z) weekly") && read(one).contains("\(Z) plain") }
+		if button("Done").exists { button("Done").tap() }
+		undo()
+	}
 	func testMoveUnderAndAddBelow() {
 		open("\(Z) One")
 		menu("\(Z) last", "Move Under…"); tap(app.buttons.matching(identifier: "pickTask").containing(NSPredicate(format: "label == %@", "\(Z) plain")).firstMatch)

@@ -30,10 +30,12 @@ final class Projects: PlaceTests {
 		tap(the("Due date")); tap(the("Due +1w"))
 		until("due") { read("4. Projects/\(Z) Renamed.md").contains("due: \(day(7))") }
 		shot("project-details")
+		tap(the("Due date")); tap(the("Start date")); tap(the("Start Today"))
+		until("starts") { read("4. Projects/\(Z) Renamed.md").contains("start: \(day(0))") }
+		tap(the("Start date"))
 		let now = "4. Projects/\(Z) Renamed.md"
 		tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Status'")).firstMatch); tap(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'hold'")).firstMatch)
 		until("on hold") { read(now).range(of: "status: .*hold", options: .regularExpression) != nil }
-		tap(the("Due date"))
 		tap(app.switches.matching(NSPredicate(format: "label == 'Sequential'")).firstMatch.switches.firstMatch)
 		until("not sequential") { read(now).contains("sequential: false") }
 		tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Area'")).firstMatch); tap(button("\(Z) Area"))
@@ -137,6 +139,28 @@ final class Lists: PlaceTests {
 		see(app.navigationBars["\(Z) View"], 15); see(row("\(Z) plain"))
 		tap(the("listMenu")); tap(button("Delete Perspective…")); tap(app.alerts.buttons["Delete"])
 		gone(app.navigationBars["\(Z) View"])
+	}
+	func testPerspectiveGroupsAndAvailable() {
+		control("set", "await app.vault.process(app.vault.getAbstractFileByPath('\(one)'), (t) => t.replace('\(Z) last', '\(Z) last 🛫 \(day(5))'))")
+		Thread.sleep(forTimeInterval: 1); app.terminate(); launch()
+		sidebar(); tap(the("new")); tap(button("New Perspective…"))
+		type("\(Z) Grouped", in: the("perspectiveName"))
+		type("nonsense ", in: the("query")); the("preview").swipeUp()
+		tap(the("savePerspective")); let why = see(the("perspectiveProblem")); until("the reason is in view") { why.frame.minY > app.navigationBars["New Perspective"].frame.maxY - 5 && why.frame.maxY < app.frame.height * 0.6 }
+		replace("description includes \(Z)\npath includes Projects\nnot done", in: the("query"))
+		scroll(to: app.switches["Only available"].firstMatch)
+		tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Group by'")).firstMatch); tap(button("Project"))
+		tap(the("savePerspective"))
+		see(app.navigationBars["\(Z) Grouped"], 15)
+		see(row("\(Z) last")); see(row("\(Z) other"))
+		// One heading for each project.
+		see(app.staticTexts["\(Z) One"]); see(app.staticTexts["\(Z) Two"]); shot("grouped")
+		tap(the("listMenu")); tap(button("Edit Perspective…"))
+		scroll(to: app.switches["Only available"].firstMatch); tap(app.switches["Only available"].switches.firstMatch)
+		tap(the("savePerspective"))
+		gone(row("\(Z) last"), 15); see(row("\(Z) plain"))
+		tap(the("listMenu")); tap(button("Delete Perspective…")); tap(app.alerts.buttons["Delete"])
+		gone(app.navigationBars["\(Z) Grouped"])
 	}
 	func testSearch() {
 		sidebar(); type("\(Z) child", in: app.searchFields.firstMatch)

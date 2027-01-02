@@ -162,9 +162,10 @@ private struct TailscaleHelp: View {
 			Section { Text("Purist reaches the server through Tailscale. iOS can turn Tailscale on by itself whenever Purist needs it.") }
 			Section("Turn on VPN On Demand") {
 				Text("1. Open the Tailscale app and sign in.")
-				Text("2. Tap your account picture, then VPN On Demand.")
-				Text("3. Turn it on for Wi-Fi and for cellular.")
+				Text("2. Tap your profile picture, then VPN On Demand. If it is missing, update Tailscale.")
+				Text("3. Turn it on, and choose Always for Wi-Fi and for Cellular.")
 			}
+			Section { Text("iOS allows one VPN app at a time to do this. Connecting another VPN turns it off until you connect Tailscale again.").foregroundStyle(.secondary) }
 			Section { Text("If lists stop updating, check that VPN shows as connected in Settings, General, VPN & Device Management.").foregroundStyle(.secondary) }
 		}.navigationTitle("Tailscale").navigationBarTitleDisplayMode(.inline)
 	}
